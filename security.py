@@ -1,0 +1,160 @@
+import re
+DEFAULT_RULES = [
+    {
+        "id":"password_001",
+        "name":"Обнаружение пороля",
+        "pattern": r"(?i)\b(?:password|passwd|pwd)\s*[:=]\s*\S+",
+        "category":"PASSWORD",
+        "severity":"HIGH",
+        "action":"BLOCK",
+        "enabled":True
+    },
+    {
+        "id":"api_key_001",
+        "name":"Обнаружение API-ключа",
+        "pattern": r"(?i)\b(?:api_key|api-key)s*[:=]\s*\S+",
+        "category":"API_KEY",
+        "severity":"HIGH",
+        "action":"BLOCK",
+        "enabled":True
+    },
+    {
+        "id":"token_001",
+        "name":"Обнаружение токена",
+        "pattern": r"(?i)\b(?:token|access_token)s*[:=]\s*\S+",
+        "category":"API_KEY",
+        "severity":"HIGH",
+        "action":"BLOCK",
+        "enabled":True
+    },
+    {
+        "id":"internal_001",
+        "name":"Внутренняя информация",
+        "pattern": r"\bINTERNAL_ONLY\b",
+        "category":"INTERNAL",
+        "severity":"HIGH",
+        "action":"WARN",
+        "enabled":True
+    },
+    {
+        "id":"commercial_001",
+        "name":"Коммерческая информация",
+        "pattern": r"\bCONFIDENTIAL_PRICE_LIST\b",
+        "category":"COMMERCIAL",
+        "severity":"HIGH",
+        "action":"BLOCK",
+        "enabled":True
+    }
+]
+
+ALLOWED_CATEGORIES = [
+    "PASSWORD",
+    "API_SECRET",
+    "COMMERCIAL",
+    "INTERNAL",
+]
+
+ALLOWED_SEVERITIES = [
+    "LOW",
+    "MEDIUM",
+    "HIGH",
+    "CRITICAL",
+]
+
+ALLOWED_ACTIONS = [
+    "ALLOW",
+    "WARN",
+    "BLOCK",
+]
+allowed_values={
+    "category": ALLOWED_CATEGORIES,
+    "severity": ALLOWED_SEVERITIES,
+    "action": ALLOWED_ACTIONS
+}
+ALLOWED_DIRECTIONS = ["request",
+                      "response"]
+
+def validate_rule(rule):  #проверка на правильность написания правил
+    if not isinstance(rule, dict): #защита от неправильной структуры правила
+        return False
+
+    required_fields=["name", "pattern", "category", "severity", "action", "enabled"] #проверка на наличие всех полей
+    for field in required_fields:
+        if field not in rule:
+            return False
+
+    if not isinstance(rule["enabled"], bool): #относится ли нужному типу
+        return False
+    string_fields=["name","pattern","category","severity","action"]
+    for field in string_fields:
+        if not isinstance(rule[field], str):
+            return False
+
+    for field, allowed_list in allowed_values.items(): #переданы ли допустимые значения
+        if rule[field] not in allowed_list:
+            return False
+
+    pattern=rule["pattern"]
+    try:
+        re.compile(pattern)
+        return True
+    except re.error:
+        return False
+
+
+def scan_text(text,direction="request",rules=None): #сканирует пока только текст и возвращает результат: заблокировать или пропустить дальше
+    if not isinstance(text, str):    #проверка на полученный тип данных
+        return {
+            "decision": "BLOCK",
+            "blocked": True,
+            "direction": direction,
+            "findings": [],
+            "error":"Неверный тип строки"
+        }
+
+    if direction not in ALLOWED_DIRECTIONS:   #проверка на направление "ответ/вопрос"
+        return {
+            "decision": "BLOCK",
+            "blocked": True,
+            "direction": direction,
+            "findings": [],
+            "error":"Неверное направление"
+        }
+
+    if rules is None:
+        rules=DEFAULT_RULES
+
+    findings = []       #поиск угроз
+    for rule in rules:
+        if not validate_rule(rule):
+            continue
+        if rule["enabled"] is False:
+            continue
+        pattern = rule["pattern"]
+        match = re.search(pattern,text)
+        if match:
+            #print("Обнаружена ошибка!")
+            finding = {
+                "rule_name": rule["name"],
+                "category": rule["category"],
+                "severity": rule["severity"],
+                "action": rule["action"],
+            }
+            findings.append(finding)
+
+    decision = "ALLOW"             #определение решения
+    for finding in findings:
+        if finding["action"] == "BLOCK":
+            decision = "BLOCK"
+            break
+        elif finding["action"] == "WARN":
+            decision = "WARN"
+            continue
+
+    result = {
+        "decision": decision,
+        "blocked": decision == "BLOCK",
+        "findings": findings,
+        "direction": direction
+    }
+    return result
