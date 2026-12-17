@@ -1,7 +1,7 @@
 import re
 DEFAULT_RULES = [
     {
-        "id":"password_001",
+        "id":1,
         "name":"Обнаружение пороля",
         "pattern": r"(?i)\b(?:password|passwd|pwd)\s*[:=]\s*\S+",
         "category":"PASSWORD",
@@ -10,26 +10,26 @@ DEFAULT_RULES = [
         "enabled":True
     },
     {
-        "id":"api_key_001",
+        "id":2,
         "name":"Обнаружение API-ключа",
         "pattern": r"(?i)\b(?:api_key|api-key)s*[:=]\s*\S+",
-        "category":"API_KEY",
+        "category":"API_SECRET",
         "severity":"HIGH",
         "action":"BLOCK",
         "enabled":True
     },
     {
-        "id":"token_001",
+        "id":3,
         "name":"Обнаружение токена",
         "pattern": r"(?i)\b(?:token|access_token)s*[:=]\s*\S+",
-        "category":"API_KEY",
+        "category":"API_SECRET",
         "severity":"HIGH",
         "action":"BLOCK",
         "enabled":True
     },
     {
-        "id":"internal_001",
-        "name":"Внутренняя информация",
+        "id":4,
+        "name":"Коммерческая информация",
         "pattern": r"\bINTERNAL_ONLY\b",
         "category":"INTERNAL",
         "severity":"HIGH",
@@ -37,8 +37,8 @@ DEFAULT_RULES = [
         "enabled":True
     },
     {
-        "id":"commercial_001",
-        "name":"Коммерческая информация",
+        "id":5,
+        "name":"Конфиденциальная информация",
         "pattern": r"\bCONFIDENTIAL_PRICE_LIST\b",
         "category":"COMMERCIAL",
         "severity":"HIGH",
@@ -73,6 +73,48 @@ allowed_values={
 }
 ALLOWED_DIRECTIONS = ["request",
                       "response"]
+
+
+CONFIDENTIALITY_MARKERS = {
+    "ru": [
+        "коммерческая тайна",
+        "конфиденциально",
+        "не разглашать",
+        "внутреннее использование",
+        "не передавать третьим лицам",
+        "секретная информация",
+    ],
+    "en": [
+        "trade secret",
+        "confidential",
+        "do not disclose",
+        "internal use only",
+        "not for third parties",
+        "proprietary information",
+    ]
+}
+
+
+COMMERCIAL_CONTENT_MARKERS = {
+    "ru": [
+        "рецептура",
+        "состав продукта",
+        "технологический процесс",
+        "производственная технология",
+        "формула продукта",
+        "себестоимость",
+        "закрытые цены",
+    ],
+    "en": [
+        "recipe",
+        "product formula",
+        "manufacturing process",
+        "production technology",
+        "product composition",
+        "production cost",
+        "confidential pricing",
+    ]
+}
 
 def convert_db_rule(db_rule):     #переделывает формат дб в  формат для функций
     return {
@@ -118,6 +160,35 @@ def validate_rule(rule):  #проверка на правильность нап
         return False
 
 
+def check_commercial_context(text):
+    if not isinstance(text, str):
+        return {
+            "decision": "BLOCK",
+            "category": "COMMERCIAL",
+            "reason": "Invalid input type"
+        }
+    text_lower = text.lower()
+    for language in CONFIDENTIALITY_MARKERS:
+        confidentiality_found = any( marker in text_lower for marker in CONFIDENTIALITY_MARKERS[language] )
+        commercial_found = any( marker in text_lower for marker in COMMERCIAL_CONTENT_MARKERS[language] )
+        if confidentiality_found and commercial_found:
+            return { "decision": "BLOCK",
+                     "category": "COMMERCIAL",
+                     "reason": "Confidential commercial information detected" }
+    for language in CONFIDENTIALITY_MARKERS:
+        confidentiality_found = any( marker in text_lower for marker in CONFIDENTIALITY_MARKERS[language] )
+        commercial_found = any( marker in text_lower for marker in COMMERCIAL_CONTENT_MARKERS[language] )
+        if confidentiality_found or commercial_found:
+            return { "decision": "WARN",
+                     "category": "COMMERCIAL",
+                     "reason": "Possible commercial information detected" }
+    return {
+        "decision": "ALLOW",
+        "category": "COMMERCIAL",
+        "reason": None
+    }
+
+
 def scan_text(text,direction="request",rules=None): #сканирует пока только текст и возвращает результат: заблокировать или пропустить дальше
     if not isinstance(text, str):    #проверка на полученный тип данных
         return {
@@ -159,6 +230,15 @@ def scan_text(text,direction="request",rules=None): #сканирует пока
             }
             findings.append(finding)
 
+    commertial_result=check_commercial_context(text)
+    if commertial_result["decision"] in ["BLOCK", "WARN"]:
+        finding={
+            "rule_name":"commercial_context",
+            "category":"COMMERCIAL",
+            "severity":"CRITICAL" if commertial_result["decision"]=="BLOCK" else "HIGH",
+            "action": commertial_result["decision"],
+        }
+        findings.append(finding)
     decision = "ALLOW"             #определение решения
     for finding in findings:
         if finding["action"] == "BLOCK":
@@ -175,3 +255,13 @@ def scan_text(text,direction="request",rules=None): #сканирует пока
         "direction": direction
     }
     return result
+
+res=scan_text("password=qweryt548548", direction="response")
+print(res)
+
+res2=scan_text("Вот рекомендации по приготовлению бургеров", direction="response")
+print(res2)
+
+res3=scan_text("Это конфиденциальная рецептура нашего соуса", direction="response")
+print(res3)
+print(re.search(DEFAULT_RULES[0]["pattern"],"password=qweryt548548"))
