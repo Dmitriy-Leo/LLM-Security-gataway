@@ -25,6 +25,36 @@ class RegexRule:
 segmenter = Segmenter()
 embedding = NewsEmbedding()
 ner_tagger = NewsNERTagger(embedding)
+def build_patterns(rows): #получаем строки из БД
+    patterns = {}
+    for row in rows:
+        if row.pattern is None:
+            continue
+        if row.category not in patterns:
+            patterns[row.category] = []
+        rule = RegexRule(
+            pattern=row.pattern,
+            country=row.country,
+            active=row.enabled
+        )
+        patterns[row.category].append(rule)
+    return patterns
+def build_settings(rows):
+    settings = {}
+
+    for row in rows:
+        if row.category not in settings:
+            settings[row.category] = row.enabled
+        else:
+            settings[row.category] = settings[row.category] or row.enabled
+
+    return settings
+def build_ner_settings(rows):
+    ner_settings = {}
+    for row in rows:
+        if row.pattern is None:
+            ner_settings[row.category] = row.enabled
+    return ner_settings
 # PATTERNS = {
 #     "EMAIL": r"[a-zA-Z0-9._+-]+@([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}",
 #     "PHONE": r"(?<![\d+])(?:\+7|8)(?:[ ()-]*[0-9]){10}(?!\d)",
@@ -43,6 +73,7 @@ ner_tagger = NewsNERTagger(embedding)
 #     r"(?:,\s*(?:кв\.|квартира)\s*[0-9]+)?"
 # )
 # }
+
 PATTERNS = {
     "EMAIL": [
         RegexRule(
@@ -50,11 +81,15 @@ PATTERNS = {
         )
     ],
     "PHONE": [
-        RegexRule(
-            pattern=r"(?<![\d+])(?:\+7|8)(?:[ ()-]*[0-9]){10}(?!\d)",
-            country="RU"
-        )
-    ],
+    RegexRule(
+        pattern=r"(?<![\d+])\+[1-9](?:[ ()-]*[0-9]){6,14}(?![ ()-]*\d)",
+        country=None
+    ),
+    RegexRule(
+        pattern=r"(?<![\d+])8(?:[ ()-]*[0-9]){10}(?![ ()-]*\d)",
+        country="RU"
+    )
+],
     "INN": [
         RegexRule(
             pattern=r"(?<!\d)[0-9](?:[ ]*[0-9]){11}(?!\d)",
@@ -72,6 +107,26 @@ PATTERNS = {
         RegexRule(
             pattern=r"(?<!\d)[0-9](?:[ -]*[0-9]){9}(?!\d)",
             country="RU"
+        ),
+        RegexRule(
+            pattern=r"(?<!\d)[0-9](?:[ -]*[0-9]){8}(?!\d)",
+            country="RU"
+        ),
+        RegexRule(
+            pattern=r"\b[A-Za-z][0-9]{8}\b",
+            country="KZ"
+        ),
+        RegexRule(
+            pattern=r"\b[A-Za-z]{2}[0-9]{7}\b",
+            country="BY"
+        ),
+        RegexRule(
+            pattern=r"\b[A-Za-z]{2}[0-9]{7}\b",
+            country="AM"
+        ),
+        RegexRule(
+            pattern=r"\bID[0-9]{7}\b",
+            country="KG"
         )
     ],
 
@@ -438,11 +493,11 @@ def filter_entities(entities, settings):
         if settings.get(entity.entity_type, True):
             result.append(entity)
     return result
-def masking(text, settings,patterns):
+def masking(text, settings,patterns, ner_settings):
     regex_entities = detect_regex(text,patterns)
     ner_entities = detect_ner(text)
     regex_entities = filter_entities(regex_entities, settings)
     ner_entities = filter_entities(ner_entities, settings)
+    ner_entities = filter_entities(ner_entities, ner_settings)
     entities = edin_entities(text, regex_entities, ner_entities)
     return mask_pii(text, entities)
-
