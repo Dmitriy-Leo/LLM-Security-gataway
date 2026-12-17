@@ -74,9 +74,25 @@ allowed_values={
 ALLOWED_DIRECTIONS = ["request",
                       "response"]
 
+def convert_db_rule(db_rule):     #переделывает формат дб в  формат для функций
+    return {
+        "id": db_rule.id,
+        "name": db_rule.name,
+        "pattern": db_rule.parameters["pattern"],
+        "category": db_rule.parameters["category"],
+        "severity": db_rule.parameters["severity"],
+        "action": db_rule.parameters["action"],
+        "enabled": db_rule.enabled
+    }
+
+
 def validate_rule(rule):  #проверка на правильность написания правил
     if not isinstance(rule, dict): #защита от неправильной структуры правила
         return False
+
+    if "id" in rule:
+        if not isinstance(rule["id"], int) or isinstance(rule["id"], bool):
+            return False
 
     required_fields=["name", "pattern", "category", "severity", "action", "enabled"] #проверка на наличие всех полей
     for field in required_fields:
@@ -135,6 +151,7 @@ def scan_text(text,direction="request",rules=None): #сканирует пока
         if match:
             #print("Обнаружена ошибка!")
             finding = {
+                "rule_id": rule["id"],
                 "rule_name": rule["name"],
                 "category": rule["category"],
                 "severity": rule["severity"],
