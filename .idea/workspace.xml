@@ -4,11 +4,10 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Создал сервер">
+    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Проверка">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/Стажировка.iml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/Стажировка.iml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/alerts.py" beforeDir="false" afterPath="$PROJECT_DIR$/alerts.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/database.py" beforeDir="false" afterPath="$PROJECT_DIR$/database.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/security.py" beforeDir="false" afterPath="$PROJECT_DIR$/security.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -36,12 +35,12 @@
     &quot;assignee&quot;: &quot;Paralina&quot;
   }
 }</component>
-  <component name="GithubPullRequestsUISettings">{
-  &quot;selectedUrlAndAccountId&quot;: {
-    &quot;url&quot;: &quot;https://github.com/Dmitriy-Leo/LLM-Security-gataway.git&quot;,
-    &quot;accountId&quot;: &quot;dbb9a6ae-63ec-4ad7-9564-4cc9bd9719b6&quot;
+  <component name="GithubPullRequestsUISettings"><![CDATA[{
+  "selectedUrlAndAccountId": {
+    "url": "https://github.com/Dmitriy-Leo/LLM-Security-gataway.git",
+    "accountId": "78866d40-2895-4c0d-a2c6-b53c3bea3cb4"
   }
-}</component>
+}]]></component>
   <component name="ProjectColorInfo">{
   &quot;associatedIndex&quot;: 1,
   &quot;fromUser&quot;: false
@@ -54,10 +53,12 @@
   <component name="PropertiesComponent"><![CDATA[{
   "keyToString": {
     "ModuleVcsDetector.initialDetectionPerformed": "true",
+    "Python tests.Python tests for tests.test_Chat.test_chat_success.executor": "Run",
     "Python.alerts.executor": "Run",
     "Python.database.executor": "Run",
     "Python.security.executor": "Run",
     "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
     "RunOnceActivity.git.unshallow": "true",
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
     "codeWithMe.voiceChat.enabledByDefault": "false",
@@ -70,7 +71,7 @@
     "node.js.selected.package.tslint": "(autodetect)",
     "nodejs_package_manager_path": "npm",
     "python.packages.toolwindow.project.migrated.to.right.top.v2": "true",
-    "settings.editor.selected.configurable": "com.jetbrains.python.configuration.PyActiveSdkModuleConfigurable"
+    "settings.editor.selected.configurable": "Errors"
   }
 }]]></component>
   <component name="RunManager">
@@ -108,15 +109,15 @@
     </configuration>
     <recent_temporary>
       <list>
-        <item itemvalue="Python tests.Python tests for tests.test_health.test_health" />
         <item itemvalue="Python tests.Python tests for tests.test_Chat.test_chat_success" />
+        <item itemvalue="Python tests.Python tests for tests.test_health.test_health" />
       </list>
     </recent_temporary>
   </component>
   <component name="SharedIndexes">
     <attachedChunks>
       <set>
-        <option value="bundled-python-sdk-73a66231627c-5bd6d13a2a75-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-262.10968.92" />
+        <option value="bundled-python-sdk-f2b7a9f6281b-6e1f45a539f7-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-253.29346.142" />
       </set>
     </attachedChunks>
   </component>
@@ -144,7 +145,15 @@
       <option name="project" value="LOCAL" />
       <updated>1797432988840</updated>
     </task>
-    <option name="localTasksCounter" value="3" />
+    <task id="LOCAL-00003" summary="Проверка">
+      <option name="closed" value="true" />
+      <created>1797527067696</created>
+      <option name="number" value="00003" />
+      <option name="presentableId" value="LOCAL-00003" />
+      <option name="project" value="LOCAL" />
+      <updated>1797527067696</updated>
+    </task>
+    <option name="localTasksCounter" value="4" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -153,6 +162,7 @@
   <component name="VcsManagerConfiguration">
     <MESSAGE value="Добавил ветку develop и начал рабоать с main.py" />
     <MESSAGE value="Создал сервер" />
-    <option name="LAST_COMMIT_MESSAGE" value="Создал сервер" />
+    <MESSAGE value="Проверка" />
+    <option name="LAST_COMMIT_MESSAGE" value="Проверка" />
   </component>
 </project>

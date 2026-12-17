@@ -27,7 +27,8 @@ def create_alert(scan_result, request_id):
 
     if not isinstance(scan_result["findings"], list):
         return None
-
+    if scan_result["decision"]=="ALLOW":
+        return []
     events=[]
     for finding in scan_result["findings"]:
         if not isinstance(finding, dict):
@@ -41,8 +42,15 @@ def create_alert(scan_result, request_id):
         for field in required_finding_fields:
             if field not in finding:
                 return None
+        if finding["action"] not in ALLOWED_DECISIONS:
+            return None
+        rule_id=finding.get("rule_id")
+        if rule_id is not None:
+            if not isinstance(rule_id, int) or isinstance(rule_id, bool):
+                return None
 
         event={
+            "rule_id":rule_id,
             "request_id": request_id,
             "decision": scan_result["decision"],
             "direction": scan_result["direction"],
@@ -62,7 +70,7 @@ test_result={
         "rule_id":1,
         "rule_name":"Обнаружение пароля",
         "category":"PASSWORD",
-        "severity":"INFO",
+        "severity":"HIGH",
         "action":"BLOCK"
     }
 ]
