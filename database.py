@@ -1,4 +1,6 @@
+from cgitb import reset
 
+from anyio.streams import file
 from sqlalchemy import create_engine, DateTime, select, ForeignKey, event, JSON
 from sqlalchemy.orm import DeclarativeBase, sessionmaker, Mapped, mapped_column
 from datetime import datetime, timezone
@@ -24,6 +26,7 @@ class Base(DeclarativeBase):
 # ==============================ТАБЛИЦА ПОЛЬЗОВАТЕЛЕЙ=====================================
 
 
+
 class User(Base):
     __tablename__ = "users"
     id: Mapped[str] = mapped_column(primary_key=True)
@@ -41,9 +44,19 @@ def create_user(user_id, username, role="user"):
             session.add(user)
             session.commit()
             return True
-def get_user(user_id):
+
+
+def get_users(user_id=None, username=None, role=None):
     with SessionLocal() as session:
-        return session.get(User, user_id)
+        statement = select(User)
+        if user_id is not None:
+            statement = statement.where(User.id == user_id)
+        if username is not None:
+            statement = statement.where(User.username == username)
+        if role is not None:
+            statement = statement.where(User.role == role)
+        result = session.scalars(statement)
+        return result.all()
 
 
 
@@ -71,21 +84,21 @@ def create_model(name, provider, enabled=True):
         else:
             return False
 
-def get_model(model_id):
-    with SessionLocal() as session:
-        return session.get(Model, model_id)
-
-def get_all_models():
+def get_models(model_id=None, name=None, provider=None, enabled=True):
     with SessionLocal() as session:
         statement = select(Model)
+        if model_id is not None:
+            statement = statement.where(Model.id == model_id)
+        if name is not None:
+            statement = statement.where(Model.name == name)
+        if provider is not None:
+            statement = statement.where(Model.provider == provider)
+        if enabled is not None:
+            statement = statement.where(Model.enabled == enabled)
         result = session.scalars(statement)
         return result.all()
 
-def get_enabled_models():
-    with SessionLocal() as session:
-        statement = select(Model).where(Model.enabled == True)
-        result = session.scalars(statement)
-        return result.all()
+
 
 def update_model_status(model_id, enabled):
     with SessionLocal() as session:
@@ -120,7 +133,7 @@ def save_request(user_id, model_id, status, latency_ms, security_ms, llm_ms=None
         session.commit()
         return request.id
 
-def get_requests(user_id = None, model_id = None, status=None):
+def get_requests(user_id = None, model_id = None, status=None, has_file=None):
     with SessionLocal() as session:
         statement = select(Request)
         if user_id is not None:
@@ -129,6 +142,8 @@ def get_requests(user_id = None, model_id = None, status=None):
             statement = statement.where(Request.model_id == model_id )
         if status is not None:
             statement = statement.where(Request.status == status)
+        if has_file is not None:
+            statement = statement.where(Request.has_file == has_file)
         statement = statement.order_by(Request.created_at.desc())
         result = session.scalars(statement)
         return result.all()
@@ -136,6 +151,8 @@ def get_requests(user_id = None, model_id = None, status=None):
 
 
 # ==============================ТАБЛИЦА ПРАВИЛ ЗАЩИТЫ=====================================
+
+
 
 class SecurityRule(Base):
     __tablename__ = "security_rules"
@@ -164,21 +181,22 @@ def create_security_rule(name, description, enabled=True, parameters=None):
         else:
             return False
 
-def get_security_rule(rule_id):
-    with SessionLocal() as session:
-        return session.get(SecurityRule, rule_id)
-
-def get_all_security_rules():
+def get_security_rule(rule_id=None, name=None, description=None, enabled=True, parameters=None):
     with SessionLocal() as session:
         statement = select(SecurityRule)
+        if rule_id is not None:
+            statement = statement.where(SecurityRule.id == rule_id)
+        if name is not None:
+            statement = statement.where(SecurityRule.name == name)
+        if description is not None:
+            statement = statement.where(SecurityRule.description == description)
+        if enabled is not None:
+            statement = statement.where(SecurityRule.enabled == enabled)
+        if parameters is not None:
+            statement = statement.where(SecurityRule.parameters == parameters)
         result = session.scalars(statement)
         return result.all()
 
-def get_enabled_security_rules():
-    with SessionLocal() as session:
-        statement = select(SecurityRule).where(SecurityRule.enabled == True)
-        result = session.scalars(statement)
-        return result.all()
 
 def update_security_rule(rule_id, description=None, enabled=None, parameters=None):
     with SessionLocal() as session:
@@ -259,17 +277,21 @@ def create_masking_setting(category, enabled=True, method="replace"):
             return True
         return False
 
-def get_all_masking_settings():
+
+def get_masking_settings(setting_id=None, category=None, enabled=None, method=None):
     with SessionLocal() as session:
         statement = select(MaskingSetting)
-        result = session.scalars(statement)
+        if setting_id is not None:
+            statement = statement.where(MaskingSetting.id == setting_id)
+        if category is not None:
+            statement = statement.where(MaskingSetting.category == category)
+        if enabled is not None:
+            statement = statement.where(MaskingSetting.enabled == enabled)
+        if method is not None:
+            statement = statement.where(MaskingSetting.method == method)
+        result=session.scalars(statement)
         return result.all()
 
-def get_enabled_masking_settings():
-    with SessionLocal() as session:
-        statement = select(MaskingSetting).where(MaskingSetting.enabled == True)
-        result = session.scalars(statement)
-        return result.all()
 
 def update_masking_setting(setting_id, enabled=None, method=None):
     with SessionLocal() as session:
@@ -290,5 +312,3 @@ def init_db():
 
 if __name__ == "__main__":
     init_db()
-
-
