@@ -256,12 +256,3 @@ def scan_text(text,direction="request",rules=None): #сканирует пока
     }
     return result
 
-res=scan_text("password=qweryt548548", direction="response")
-print(res)
-
-res2=scan_text("Вот рекомендации по приготовлению бургеров", direction="response")
-print(res2)
-
-res3=scan_text("Это конфиденциальная рецептура нашего соуса", direction="response")
-print(res3)
-print(re.search(DEFAULT_RULES[0]["pattern"],"password=qweryt548548"))
