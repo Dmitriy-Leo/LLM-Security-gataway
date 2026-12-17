@@ -1,20 +1,12 @@
+#from cgitb import reset
 
+#from anyio.streams import file
 from sqlalchemy import create_engine, DateTime, select, ForeignKey, event, JSON
 from sqlalchemy.orm import DeclarativeBase, sessionmaker, Mapped, mapped_column
 from datetime import datetime, timezone
-from pathlib import Path
 
-VALID_USER_ROLES = {"admin", "user"}
 
-VALID_REQUEST_STATUSES = {"allowed", "blocked", "error"}
-
-VALID_SECURITY_EVENT_ACTIONS = {"blocked", "masked", "detected"}
-
-VALID_SECURITY_EVENT_STAGES = {"request", "response"}
-
-BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "gateway.db"
-DATABASE_URL = f"sqlite:///{DB_PATH.as_posix()}"
+DATABASE_URL = "sqlite:///gateway.db"
 
 engine = create_engine(DATABASE_URL)
 
@@ -25,7 +17,6 @@ def enable_foreign_keys(dbapi_connection, connection_record):
     cursor.close()
 
 SessionLocal = sessionmaker(bind=engine)
-
 
 class Base(DeclarativeBase):
     pass
@@ -272,23 +263,22 @@ class MaskingSetting(Base):
     category:Mapped[str] = mapped_column(nullable=False, unique=True)
     enabled:Mapped[bool] = mapped_column(default=True)
     method:Mapped[str] = mapped_column(default="replace")
-    country:Mapped[str] = mapped_column(default=None)
     updated_at:Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda:datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
-def create_masking_setting(category, enabled=True, method="replace", country = None):
+def create_masking_setting(category, enabled=True, method="replace"):
     with SessionLocal() as session:
         statement = select(MaskingSetting).where(MaskingSetting.category == category)
         result = session.scalars(statement)
         existing_setting = result.first()
         if existing_setting is None:
-            masking_setting = MaskingSetting(category=category, enabled=enabled, method=method, country=country)
+            masking_setting = MaskingSetting(category=category, enabled=enabled, method=method)
             session.add(masking_setting)
             session.commit()
             return True
         return False
 
 
-def get_masking_settings(setting_id=None, category=None, enabled=None, method=None, country=None):
+def get_masking_settings(setting_id=None, category=None, enabled=None, method=None):
     with SessionLocal() as session:
         statement = select(MaskingSetting)
         if setting_id is not None:
@@ -299,8 +289,6 @@ def get_masking_settings(setting_id=None, category=None, enabled=None, method=No
             statement = statement.where(MaskingSetting.enabled == enabled)
         if method is not None:
             statement = statement.where(MaskingSetting.method == method)
-        if country is not None:
-            statement = statement.where(MaskingSetting.country == country)
         result=session.scalars(statement)
         return result.all()
 

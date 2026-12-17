@@ -1,0 +1,212 @@
+Index: security.py
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.BaseRevisionTextPatchEP
+<+>import re\r\nDEFAULT_RULES = [\r\n    {\r\n        \"id\":\"password_001\",\r\n        \"name\":\"Обнаружение пороля\",\r\n        \"pattern\": r\"(?i)\\b(?:password|passwd|pwd)\\s*[:=]\\s*\\S+\",\r\n        \"category\":\"PASSWORD\",\r\n        \"severity\":\"HIGH\",\r\n        \"action\":\"BLOCK\",\r\n        \"enabled\":True\r\n    },\r\n    {\r\n        \"id\":\"api_key_001\",\r\n        \"name\":\"Обнаружение API-ключа\",\r\n        \"pattern\": r\"(?i)\\b(?:api_key|api-key)s*[:=]\\s*\\S+\",\r\n        \"category\":\"API_KEY\",\r\n        \"severity\":\"HIGH\",\r\n        \"action\":\"BLOCK\",\r\n        \"enabled\":True\r\n    },\r\n    {\r\n        \"id\":\"token_001\",\r\n        \"name\":\"Обнаружение токена\",\r\n        \"pattern\": r\"(?i)\\b(?:token|access_token)s*[:=]\\s*\\S+\",\r\n        \"category\":\"API_KEY\",\r\n        \"severity\":\"HIGH\",\r\n        \"action\":\"BLOCK\",\r\n        \"enabled\":True\r\n    },\r\n    {\r\n        \"id\":\"internal_001\",\r\n        \"name\":\"Внутренняя информация\",\r\n        \"pattern\": r\"\\bINTERNAL_ONLY\\b\",\r\n        \"category\":\"INTERNAL\",\r\n        \"severity\":\"HIGH\",\r\n        \"action\":\"WARN\",\r\n        \"enabled\":True\r\n    },\r\n    {\r\n        \"id\":\"commercial_001\",\r\n        \"name\":\"Коммерческая информация\",\r\n        \"pattern\": r\"\\bCONFIDENTIAL_PRICE_LIST\\b\",\r\n        \"category\":\"COMMERCIAL\",\r\n        \"severity\":\"HIGH\",\r\n        \"action\":\"BLOCK\",\r\n        \"enabled\":True\r\n    }\r\n]\r\n\r\nALLOWED_CATEGORIES = [\r\n    \"PASSWORD\",\r\n    \"API_SECRET\",\r\n    \"COMMERCIAL\",\r\n    \"INTERNAL\",\r\n]\r\n\r\nALLOWED_SEVERITIES = [\r\n    \"LOW\",\r\n    \"MEDIUM\",\r\n    \"HIGH\",\r\n    \"CRITICAL\",\r\n]\r\n\r\nALLOWED_ACTIONS = [\r\n    \"ALLOW\",\r\n    \"WARN\",\r\n    \"BLOCK\",\r\n]\r\nallowed_values={\r\n    \"category\": ALLOWED_CATEGORIES,\r\n    \"severity\": ALLOWED_SEVERITIES,\r\n    \"action\": ALLOWED_ACTIONS\r\n}\r\nALLOWED_DIRECTIONS = [\"request\",\r\n                      \"response\"]\r\n\r\ndef validate_rule(rule):  #проверка на правильность написания правил\r\n    if not isinstance(rule, dict): #защита от неправильной структуры правила\r\n        return False\r\n\r\n    required_fields=[\"name\", \"pattern\", \"category\", \"severity\", \"action\", \"enabled\"] #проверка на наличие всех полей\r\n    for field in required_fields:\r\n        if field not in rule:\r\n            return False\r\n\r\n    if not isinstance(rule[\"enabled\"], bool): #относится ли нужному типу\r\n        return False\r\n    string_fields=[\"name\",\"pattern\",\"category\",\"severity\",\"action\"]\r\n    for field in string_fields:\r\n        if not isinstance(rule[field], str):\r\n            return False\r\n\r\n    for field, allowed_list in allowed_values.items(): #переданы ли допустимые значения\r\n        if rule[field] not in allowed_list:\r\n            return False\r\n\r\n    pattern=rule[\"pattern\"]\r\n    try:\r\n        re.compile(pattern)\r\n        return True\r\n    except re.error:\r\n        return False\r\n\r\n\r\ndef scan_text(text,direction=\"request\",rules=None): #сканирует пока только текст и возвращает результат: заблокировать или пропустить дальше\r\n    if not isinstance(text, str):    #проверка на полученный тип данных\r\n        return {\r\n            \"decision\": \"BLOCK\",\r\n            \"blocked\": True,\r\n            \"direction\": direction,\r\n            \"findings\": [],\r\n            \"error\":\"Неверный тип строки\"\r\n        }\r\n\r\n    if direction not in ALLOWED_DIRECTIONS:   #проверка на направление \"ответ/вопрос\"\r\n        return {\r\n            \"decision\": \"BLOCK\",\r\n            \"blocked\": True,\r\n            \"direction\": direction,\r\n            \"findings\": [],\r\n            \"error\":\"Неверное направление\"\r\n        }\r\n\r\n    if rules is None:\r\n        rules=DEFAULT_RULES\r\n\r\n    findings = []       #поиск угроз\r\n    for rule in rules:\r\n        if not validate_rule(rule):\r\n            continue\r\n        if rule[\"enabled\"] is False:\r\n            continue\r\n        pattern = rule[\"pattern\"]\r\n        match = re.search(pattern,text)\r\n        if match:\r\n            #print(\"Обнаружена ошибка!\")\r\n            finding = {\r\n                \"rule_name\": rule[\"name\"],\r\n                \"category\": rule[\"category\"],\r\n                \"severity\": rule[\"severity\"],\r\n                \"action\": rule[\"action\"],\r\n            }\r\n            findings.append(finding)\r\n\r\n    decision = \"ALLOW\"             #определение решения\r\n    for finding in findings:\r\n        if finding[\"action\"] == \"BLOCK\":\r\n            decision = \"BLOCK\"\r\n            break\r\n        elif finding[\"action\"] == \"WARN\":\r\n            decision = \"WARN\"\r\n            continue\r\n\r\n    result = {\r\n        \"decision\": decision,\r\n        \"blocked\": decision == \"BLOCK\",\r\n        \"findings\": findings,\r\n        \"direction\": direction\r\n    }\r\n    return result\r\n
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/security.py b/security.py
+--- a/security.py	(revision 8a7cb16e46a0737759c1ad9b70656155923381b0)
++++ b/security.py	(date 1797495335687)
+@@ -38,7 +38,7 @@
+     },
+     {
+         "id":"commercial_001",
+-        "name":"Коммерческая информация",
++        "name":"Конфиденциальная информация",
+         "pattern": r"\bCONFIDENTIAL_PRICE_LIST\b",
+         "category":"COMMERCIAL",
+         "severity":"HIGH",
+@@ -74,10 +74,26 @@
+ ALLOWED_DIRECTIONS = ["request",
+                       "response"]
+ 
++
++def convert_db_rule(db_rule):       #перевожу формат бд в формат моих функций
++    return{
++        "id":db_rule.id,
++        "name":db_rule.name,
++        "pattern":db_rule.parameters["pattern"],
++        "category":db_rule.parameters["category"],
++        "severity":db_rule.parameters["severity"],
++        "action":db_rule.parameters["action"],
++        "enabled":db_rule.enabled
++    }
++
+ def validate_rule(rule):  #проверка на правильность написания правил
+     if not isinstance(rule, dict): #защита от неправильной структуры правила
+         return False
+ 
++    if "id" in rule:      #проверка на корректность id
++        if not isinstance(rule["id"], int) or isinstance(rule["id"],bool):
++            return False
++
+     required_fields=["name", "pattern", "category", "severity", "action", "enabled"] #проверка на наличие всех полей
+     for field in required_fields:
+         if field not in rule:
+@@ -133,8 +149,8 @@
+         pattern = rule["pattern"]
+         match = re.search(pattern,text)
+         if match:
+-            #print("Обнаружена ошибка!")
+             finding = {
++                "rule_id": rule["id"],
+                 "rule_name": rule["name"],
+                 "category": rule["category"],
+                 "severity": rule["severity"],
+Index: .idea/workspace.xml
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.BaseRevisionTextPatchEP
+<+><?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<project version=\"4\">\r\n  <component name=\"AutoImportSettings\">\r\n    <option name=\"autoReloadType\" value=\"SELECTIVE\" />\r\n  </component>\r\n  <component name=\"ChangeListManager\">\r\n    <list default=\"true\" id=\"ffea27a2-b533-44fb-8e1e-dbd3264f5d77\" name=\"Changes\" comment=\"Создал сервер\">\r\n      <change afterPath=\"$PROJECT_DIR$/schemas.py\" afterDir=\"false\" />\r\n      <change afterPath=\"$PROJECT_DIR$/tests/test_Chat.py\" afterDir=\"false\" />\r\n      <change beforePath=\"$PROJECT_DIR$/.idea/workspace.xml\" beforeDir=\"false\" afterPath=\"$PROJECT_DIR$/.idea/workspace.xml\" afterDir=\"false\" />\r\n      <change beforePath=\"$PROJECT_DIR$/router.py\" beforeDir=\"false\" afterPath=\"$PROJECT_DIR$/router.py\" afterDir=\"false\" />\r\n    </list>\r\n    <option name=\"SHOW_DIALOG\" value=\"false\" />\r\n    <option name=\"HIGHLIGHT_CONFLICTS\" value=\"true\" />\r\n    <option name=\"HIGHLIGHT_NON_ACTIVE_CHANGELIST\" value=\"false\" />\r\n    <option name=\"LAST_RESOLUTION\" value=\"IGNORE\" />\r\n  </component>\r\n  <component name=\"FileTemplateManagerImpl\">\r\n    <option name=\"RECENT_TEMPLATES\">\r\n      <list>\r\n        <option value=\"Python Script\" />\r\n      </list>\r\n    </option>\r\n  </component>\r\n  <component name=\"Git.Settings\">\r\n    <option name=\"RECENT_GIT_ROOT_PATH\" value=\"$PROJECT_DIR$\" />\r\n  </component>\r\n  <component name=\"GitHubPullRequestSearchHistory\">{\r\n  &quot;lastFilter&quot;: {\r\n    &quot;state&quot;: &quot;OPEN&quot;,\r\n    &quot;assignee&quot;: &quot;Paralina&quot;\r\n  }\r\n}</component>\r\n  <component name=\"GithubPullRequestsUISettings\"><![CDATA[{\r\n  \"selectedUrlAndAccountId\": {\r\n    \"url\": \"https://github.com/Dmitriy-Leo/LLM-Security-gataway.git\",\r\n    \"accountId\": \"dbb9a6ae-63ec-4ad7-9564-4cc9bd9719b6\"\r\n  }\r\n}]]></component>\r\n  <component name=\"ProjectColorInfo\">{\r\n  &quot;associatedIndex&quot;: 1,\r\n  &quot;fromUser&quot;: false\r\n}</component>\r\n  <component name=\"ProjectId\" id=\"3NTnnuFVwQvsssjR9LSOMY9t0Ul\" />\r\n  <component name=\"ProjectViewState\">\r\n    <option name=\"hideEmptyMiddlePackages\" value=\"true\" />\r\n    <option name=\"showLibraryContents\" value=\"true\" />\r\n  </component>\r\n  <component name=\"PropertiesComponent\">{\r\n  &quot;keyToString&quot;: {\r\n    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,\r\n    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,\r\n    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,\r\n    &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,\r\n    &quot;codeWithMe.voiceChat.enabledByDefault&quot;: &quot;false&quot;,\r\n    &quot;git-widget-placeholder&quot;: &quot;develop&quot;,\r\n    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,\r\n    &quot;node.js.detected.package.jshint&quot;: &quot;true&quot;,\r\n    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,\r\n    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,\r\n    &quot;node.js.selected.package.jshint&quot;: &quot;&quot;,\r\n    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,\r\n    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,\r\n    &quot;python.packages.toolwindow.project.migrated.to.right.top.v2&quot;: &quot;true&quot;\r\n  }\r\n}</component>\r\n  <component name=\"SharedIndexes\">\r\n    <attachedChunks>\r\n      <set>\r\n        <option value=\"bundled-python-sdk-73a66231627c-5bd6d13a2a75-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-262.10968.92\" />\r\n      </set>\r\n    </attachedChunks>\r\n  </component>\r\n  <component name=\"TaskManager\">\r\n    <task active=\"true\" id=\"Default\" summary=\"Default task\">\r\n      <changelist id=\"ffea27a2-b533-44fb-8e1e-dbd3264f5d77\" name=\"Changes\" comment=\"\" />\r\n      <created>1797280094711</created>\r\n      <option name=\"number\" value=\"Default\" />\r\n      <option name=\"presentableId\" value=\"Default\" />\r\n      <updated>1797280094711</updated>\r\n    </task>\r\n    <task id=\"LOCAL-00001\" summary=\"Добавил ветку develop и начал рабоать с main.py\">\r\n      <option name=\"closed\" value=\"true\" />\r\n      <created>1797417763357</created>\r\n      <option name=\"number\" value=\"00001\" />\r\n      <option name=\"presentableId\" value=\"LOCAL-00001\" />\r\n      <option name=\"project\" value=\"LOCAL\" />\r\n      <updated>1797417763357</updated>\r\n    </task>\r\n    <task id=\"LOCAL-00002\" summary=\"Создал сервер\">\r\n      <option name=\"closed\" value=\"true\" />\r\n      <created>1797432988840</created>\r\n      <option name=\"number\" value=\"00002\" />\r\n      <option name=\"presentableId\" value=\"LOCAL-00002\" />\r\n      <option name=\"project\" value=\"LOCAL\" />\r\n      <updated>1797432988840</updated>\r\n    </task>\r\n    <option name=\"localTasksCounter\" value=\"3\" />\r\n    <servers />\r\n  </component>\r\n  <component name=\"TypeScriptGeneratedFilesManager\">\r\n    <option name=\"version\" value=\"3\" />\r\n  </component>\r\n  <component name=\"VcsManagerConfiguration\">\r\n    <MESSAGE value=\"Добавил ветку develop и начал рабоать с main.py\" />\r\n    <MESSAGE value=\"Создал сервер\" />\r\n    <option name=\"LAST_COMMIT_MESSAGE\" value=\"Создал сервер\" />\r\n  </component>\r\n</project>
+===================================================================
+diff --git a/.idea/workspace.xml b/.idea/workspace.xml
+--- a/.idea/workspace.xml	(revision 8a7cb16e46a0737759c1ad9b70656155923381b0)
++++ b/.idea/workspace.xml	(date 1797495335764)
+@@ -4,25 +4,21 @@
+     <option name="autoReloadType" value="SELECTIVE" />
+   </component>
+   <component name="ChangeListManager">
+-    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Создал сервер">
+-      <change afterPath="$PROJECT_DIR$/schemas.py" afterDir="false" />
+-      <change afterPath="$PROJECT_DIR$/tests/test_Chat.py" afterDir="false" />
++    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="">
+       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+-      <change beforePath="$PROJECT_DIR$/router.py" beforeDir="false" afterPath="$PROJECT_DIR$/router.py" afterDir="false" />
++      <change beforePath="$PROJECT_DIR$/security.py" beforeDir="false" afterPath="$PROJECT_DIR$/security.py" afterDir="false" />
+     </list>
+     <option name="SHOW_DIALOG" value="false" />
+     <option name="HIGHLIGHT_CONFLICTS" value="true" />
+     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+     <option name="LAST_RESOLUTION" value="IGNORE" />
+-  </component>
+-  <component name="FileTemplateManagerImpl">
+-    <option name="RECENT_TEMPLATES">
+-      <list>
+-        <option value="Python Script" />
+-      </list>
+-    </option>
+   </component>
+   <component name="Git.Settings">
++    <option name="RECENT_BRANCH_BY_REPOSITORY">
++      <map>
++        <entry key="$PROJECT_DIR$" value="main" />
++      </map>
++    </option>
+     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+   </component>
+   <component name="GitHubPullRequestSearchHistory">{
+@@ -31,12 +27,12 @@
+     &quot;assignee&quot;: &quot;Paralina&quot;
+   }
+ }</component>
+-  <component name="GithubPullRequestsUISettings"><![CDATA[{
+-  "selectedUrlAndAccountId": {
+-    "url": "https://github.com/Dmitriy-Leo/LLM-Security-gataway.git",
+-    "accountId": "dbb9a6ae-63ec-4ad7-9564-4cc9bd9719b6"
++  <component name="GithubPullRequestsUISettings">{
++  &quot;selectedUrlAndAccountId&quot;: {
++    &quot;url&quot;: &quot;https://github.com/Dmitriy-Leo/LLM-Security-gataway.git&quot;,
++    &quot;accountId&quot;: &quot;78866d40-2895-4c0d-a2c6-b53c3bea3cb4&quot;
+   }
+-}]]></component>
++}</component>
+   <component name="ProjectColorInfo">{
+   &quot;associatedIndex&quot;: 1,
+   &quot;fromUser&quot;: false
+@@ -46,28 +42,27 @@
+     <option name="hideEmptyMiddlePackages" value="true" />
+     <option name="showLibraryContents" value="true" />
+   </component>
+-  <component name="PropertiesComponent">{
+-  &quot;keyToString&quot;: {
+-    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
+-    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+-    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+-    &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,
+-    &quot;codeWithMe.voiceChat.enabledByDefault&quot;: &quot;false&quot;,
+-    &quot;git-widget-placeholder&quot;: &quot;develop&quot;,
+-    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
+-    &quot;node.js.detected.package.jshint&quot;: &quot;true&quot;,
+-    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
+-    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
+-    &quot;node.js.selected.package.jshint&quot;: &quot;&quot;,
+-    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
+-    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
+-    &quot;python.packages.toolwindow.project.migrated.to.right.top.v2&quot;: &quot;true&quot;
++  <component name="PropertiesComponent"><![CDATA[{
++  "keyToString": {
++    "ModuleVcsDetector.initialDetectionPerformed": "true",
++    "Python.security.executor": "Run",
++    "RunOnceActivity.ShowReadmeOnStart": "true",
++    "RunOnceActivity.git.unshallow": "true",
++    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
++    "codeWithMe.voiceChat.enabledByDefault": "false",
++    "git-widget-placeholder": "develop",
++    "node.js.detected.package.eslint": "true",
++    "node.js.detected.package.tslint": "true",
++    "node.js.selected.package.eslint": "(autodetect)",
++    "node.js.selected.package.tslint": "(autodetect)",
++    "nodejs_package_manager_path": "npm",
++    "python.packages.toolwindow.project.migrated.to.right.top.v2": "true"
+   }
+-}</component>
++}]]></component>
+   <component name="SharedIndexes">
+     <attachedChunks>
+       <set>
+-        <option value="bundled-python-sdk-73a66231627c-5bd6d13a2a75-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-262.10968.92" />
++        <option value="bundled-python-sdk-f2b7a9f6281b-6e1f45a539f7-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-253.29346.142" />
+       </set>
+     </attachedChunks>
+   </component>
+@@ -79,31 +74,9 @@
+       <option name="presentableId" value="Default" />
+       <updated>1797280094711</updated>
+     </task>
+-    <task id="LOCAL-00001" summary="Добавил ветку develop и начал рабоать с main.py">
+-      <option name="closed" value="true" />
+-      <created>1797417763357</created>
+-      <option name="number" value="00001" />
+-      <option name="presentableId" value="LOCAL-00001" />
+-      <option name="project" value="LOCAL" />
+-      <updated>1797417763357</updated>
+-    </task>
+-    <task id="LOCAL-00002" summary="Создал сервер">
+-      <option name="closed" value="true" />
+-      <created>1797432988840</created>
+-      <option name="number" value="00002" />
+-      <option name="presentableId" value="LOCAL-00002" />
+-      <option name="project" value="LOCAL" />
+-      <updated>1797432988840</updated>
+-    </task>
+-    <option name="localTasksCounter" value="3" />
+     <servers />
+   </component>
+   <component name="TypeScriptGeneratedFilesManager">
+     <option name="version" value="3" />
+   </component>
+-  <component name="VcsManagerConfiguration">
+-    <MESSAGE value="Добавил ветку develop и начал рабоать с main.py" />
+-    <MESSAGE value="Создал сервер" />
+-    <option name="LAST_COMMIT_MESSAGE" value="Создал сервер" />
+-  </component>
+ </project>
+\ No newline at end of file
+Index: .idea/Стажировка.iml
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.BaseRevisionTextPatchEP
+<+><?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<module type=\"PYTHON_MODULE\" version=\"4\">\r\n  <component name=\"NewModuleRootManager\">\r\n    <content url=\"file://$MODULE_DIR$\">\r\n      <excludeFolder url=\"file://$MODULE_DIR$/.venv\" />\r\n    </content>\r\n    <orderEntry type=\"jdk\" jdkName=\"D:\\Стажировка\\.venv\" jdkType=\"Python SDK\" />\r\n    <orderEntry type=\"sourceFolder\" forTests=\"false\" />\r\n  </component>\r\n</module>
+===================================================================
+diff --git a/.idea/Стажировка.iml b/.idea/Стажировка.iml
+--- a/.idea/Стажировка.iml	(revision 8a7cb16e46a0737759c1ad9b70656155923381b0)
++++ b/.idea/Стажировка.iml	(date 1797495335760)
+@@ -4,7 +4,7 @@
+     <content url="file://$MODULE_DIR$">
+       <excludeFolder url="file://$MODULE_DIR$/.venv" />
+     </content>
+-    <orderEntry type="jdk" jdkName="D:\Стажировка\.venv" jdkType="Python SDK" />
++    <orderEntry type="jdk" jdkName="Python 3.14" jdkType="Python SDK" />
+     <orderEntry type="sourceFolder" forTests="false" />
+   </component>
+ </module>
+\ No newline at end of file
