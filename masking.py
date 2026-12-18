@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 import re
+
 import phonenumbers
 from datetime import datetime
 from natasha import Segmenter, NewsEmbedding, NewsNERTagger, Doc
