@@ -1,12 +1,49 @@
-from cgitb import reset
 
-from anyio.streams import file
 from sqlalchemy import create_engine, DateTime, select, ForeignKey, event, JSON
 from sqlalchemy.orm import DeclarativeBase, sessionmaker, Mapped, mapped_column
 from datetime import datetime, timezone
+from pathlib import Path
+from math import isfinite
+import json
+#       /\_/\
+#      ( o.o )
+#       > ^ <
+#      /     \
+#     (___|___)
+#
+#  Котик охраняет базу данных.
+VALID_USER_ROLES = {"admin", "user"}
+
+VALID_REQUEST_STATUSES = {"allowed", "blocked", "error"}
+
+VALID_SECURITY_EVENT_ACTIONS = {"blocked", "masked", "detected"}
+
+VALID_SECURITY_EVENT_STAGES = {"request", "response"}
+
+def _validate_latency(value, field_name):
+    if type(value) not in (int, float) or value < 0:
+        raise ValueError(f"{field_name} должен быть неотрицательным числом")
+    try:
+        finite = isfinite(value)
+    except OverflowError:
+        finite = False
+    if not finite:
+        raise ValueError(f"{field_name} должен быть конечным числом")
 
 
-DATABASE_URL = "sqlite:///gateway.db"
+def _validate_parameters(parameters):
+    if not isinstance(parameters, dict):
+        raise ValueError("parameters должен быть словарём")
+    try:
+        json.dumps(parameters, allow_nan=False)
+    except (TypeError, ValueError, OverflowError, RecursionError) as exc:
+        raise ValueError("parameters должен содержать данные, совместимые с JSON") from exc
+
+
+BASE_DIR = Path(__file__).resolve().parent
+DB_PATH = BASE_DIR / "gateway.db"
+DATABASE_URL = f"sqlite:///{DB_PATH.as_posix()}"
+
 
 engine = create_engine(DATABASE_URL)
 
@@ -35,6 +72,12 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
 def create_user(user_id, username, role="user"):
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise ValueError("Некорректное id пользователя")
+    if not isinstance(username, str) or not username.strip():
+        raise ValueError("Некорректное имя пользователя")
+    if not isinstance(role, str) or role not in VALID_USER_ROLES:
+        raise ValueError("Некорректная роль пользователя")
     with SessionLocal() as session:
         existing_user = session.get(User, user_id)
         if existing_user is not None:
@@ -72,6 +115,12 @@ class Model(Base):
     enabled: Mapped[bool] = mapped_column(default=True)
 
 def create_model(name, provider, enabled=True):
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("Некорректное имя модели")
+    if not isinstance(provider, str) or not provider.strip():
+        raise ValueError("Некорректное имя провайдера")
+    if not isinstance(enabled, bool):
+        raise ValueError("enabled должен быть логическим значением")
     with SessionLocal() as session:
         statement = select(Model).where(Model.name == name,Model.provider == provider )
         result = session.scalars(statement)
@@ -101,6 +150,10 @@ def get_models(model_id=None, name=None, provider=None, enabled=True):
 
 
 def update_model_status(model_id, enabled):
+    if type(model_id) is not int or model_id <= 0:
+        raise ValueError("Некорректный id модели")
+    if not isinstance(enabled, bool):
+        raise ValueError("enabled должен быть логическим значением")
     with SessionLocal() as session:
         model = session.get(Model, model_id)
         if model is not None:
@@ -127,6 +180,18 @@ class Request(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
 def save_request(user_id, model_id, status, latency_ms, security_ms, llm_ms=None, has_file=False):
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise ValueError("Некорректный id пользователя")
+    if type(model_id) is not int or model_id <= 0:
+        raise ValueError("Некорректный id модели")
+    if not isinstance(status, str) or status not in VALID_REQUEST_STATUSES:
+        raise ValueError("Некорректный статус запроса")
+    _validate_latency(latency_ms, "latency_ms")
+    _validate_latency(security_ms, "security_ms")
+    if llm_ms is not None:
+        _validate_latency(llm_ms, "llm_ms")
+    if not isinstance(has_file, bool):
+        raise ValueError("has_file должен быть логическим значением")
     with SessionLocal() as session:
         request = Request(user_id=user_id, model_id=model_id,status=status , latency_ms=latency_ms, security_ms=security_ms, llm_ms=llm_ms, has_file=has_file)
         session.add(request)
@@ -167,6 +232,14 @@ class SecurityRule(Base):
     onupdate=lambda: datetime.now(timezone.utc))
 
 def create_security_rule(name, description, enabled=True, parameters=None):
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("Некорректное имя правила")
+    if not isinstance(description, str):
+        raise ValueError("Описание правила должно быть строкой")
+    if not isinstance(enabled, bool):
+        raise ValueError("enabled должен быть логическим значением")
+    if parameters is not None:
+        _validate_parameters(parameters)
     with SessionLocal() as session:
         if parameters is None:
             parameters = {}
@@ -199,6 +272,14 @@ def get_security_rule(rule_id=None, name=None, description=None, enabled=True, p
 
 
 def update_security_rule(rule_id, description=None, enabled=None, parameters=None):
+    if type(rule_id) is not int or rule_id <= 0:
+        raise ValueError("Некорректный id правила")
+    if description is not None and not isinstance(description, str):
+        raise ValueError("Описание правила должно быть строкой")
+    if enabled is not None and not isinstance(enabled, bool):
+        raise ValueError("enabled должен быть логическим значением")
+    if parameters is not None:
+        _validate_parameters(parameters)
     with SessionLocal() as session:
         rule = session.get(SecurityRule, rule_id)
         if rule is None:
@@ -228,6 +309,16 @@ class SecurityEvent(Base):
 
 
 def save_security_event(request_id, event_type, action, stage,rule_id=None ):
+    if type(request_id) is not int or request_id <= 0:
+        raise ValueError("Некорректный id запроса")
+    if rule_id is not None and (type(rule_id) is not int or rule_id <= 0):
+        raise ValueError("Некорректный id правила")
+    if not isinstance(event_type, str) or not event_type.strip():
+        raise ValueError("Некорректный тип события")
+    if not isinstance(action, str) or action not in VALID_SECURITY_EVENT_ACTIONS:
+        raise ValueError("Некорректное действие")
+    if not isinstance(stage, str) or stage not in VALID_SECURITY_EVENT_STAGES:
+        raise ValueError("Некорректный этап проверки")
     with SessionLocal() as session:
         security_event=SecurityEvent(request_id=request_id, event_type=event_type, action=action, stage=stage, rule_id=rule_id)
         session.add(security_event)
@@ -263,9 +354,23 @@ class MaskingSetting(Base):
     category:Mapped[str] = mapped_column(nullable=False, unique=True)
     enabled:Mapped[bool] = mapped_column(default=True)
     method:Mapped[str] = mapped_column(default="replace")
-    updated_at:Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda:datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+    country: Mapped[str | None] = mapped_column(nullable=True, default=None)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc)
+    )
 
-def create_masking_setting(category, enabled=True, method="replace"):
+
+def create_masking_setting(category, enabled=True, method="replace", country=None):
+    if not isinstance(category, str) or not category.strip():
+        raise ValueError("Некорректная категория маскирования")
+    if not isinstance(enabled, bool):
+        raise ValueError("enabled должен быть логическим значением")
+    if not isinstance(method, str) or not method.strip():
+        raise ValueError("Некорректный метод маскирования")
+    if country is not None and (not isinstance(country, str) or not country.strip()):
+        raise ValueError("Некорректная страна")
     with SessionLocal() as session:
         statement = select(MaskingSetting).where(MaskingSetting.category == category)
         result = session.scalars(statement)
@@ -294,6 +399,12 @@ def get_masking_settings(setting_id=None, category=None, enabled=None, method=No
 
 
 def update_masking_setting(setting_id, enabled=None, method=None):
+    if type(setting_id) is not int or setting_id <= 0:
+        raise ValueError("Некорректный id настройки маскирования")
+    if enabled is not None and not isinstance(enabled, bool):
+        raise ValueError("enabled должен быть логическим значением")
+    if method is not None and (not isinstance(method, str) or not method.strip()):
+        raise ValueError("Некорректный метод маскирования")
     with SessionLocal() as session:
         masking_setting = session.get(MaskingSetting, setting_id)
         if masking_setting is None:
