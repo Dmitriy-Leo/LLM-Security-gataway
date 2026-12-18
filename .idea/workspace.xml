@@ -4,9 +4,9 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Реализовано базовое чтение файлов (из оперативной памяти, без сохранения на диск)">
+    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="базовое чтение файлов + установила tesseract для распознавания изображений (тоже без создания временных файлов)">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/file_parser.py" beforeDir="false" afterPath="$PROJECT_DIR$/file_parser.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/masking.py" beforeDir="false" afterPath="$PROJECT_DIR$/masking.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -55,6 +55,7 @@
     "Python tests.Python tests for tests.test_Chat.test_chat_success.executor": "Run",
     "Python.alerts.executor": "Run",
     "Python.database.executor": "Run",
+    "Python.masking.executor": "Run",
     "Python.security.executor": "Run",
     "RunOnceActivity.ShowReadmeOnStart": "true",
     "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
@@ -73,15 +74,40 @@
     "settings.editor.selected.configurable": "configurable.group.editor"
   }
 }]]></component>
-  <component name="RunManager" selected="Python tests.Python tests for tests.test_Chat.test_chat_success">
+  <component name="RunManager" selected="Python.masking">
+    <configuration name="masking" type="PythonConfigurationType" factoryName="Python" temporary="true" nameIsGenerated="true">
+      <module name="LLM-Security-team" />
+      <option name="ENV_FILES" value="" />
+      <option name="INTERPRETER_OPTIONS" value="" />
+      <option name="PARENT_ENVS" value="true" />
+      <envs>
+        <env name="PYTHONUNBUFFERED" value="1" />
+      </envs>
+      <option name="SDK_HOME" value="" />
+      <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+      <option name="IS_MODULE_SDK" value="true" />
+      <option name="ADD_CONTENT_ROOTS" value="true" />
+      <option name="ADD_SOURCE_ROOTS" value="true" />
+      <option name="DEBUG_JUST_MY_CODE" value="false" />
+      <option name="RUN_TOOL" value="" />
+      <option name="SCRIPT_NAME" value="$PROJECT_DIR$/masking.py" />
+      <option name="PARAMETERS" value="" />
+      <option name="SHOW_COMMAND_LINE" value="false" />
+      <option name="EMULATE_TERMINAL" value="false" />
+      <option name="MODULE_MODE" value="false" />
+      <option name="REDIRECT_INPUT" value="false" />
+      <option name="INPUT_FILE" value="" />
+      <method v="2" />
+    </configuration>
     <configuration name="Python tests for tests.test_Chat.test_chat_success" type="tests" factoryName="Autodetect" temporary="true" nameIsGenerated="true">
       <module name="Стажировка" />
       <option name="ENV_FILES" value="" />
       <option name="INTERPRETER_OPTIONS" value="" />
       <option name="PARENT_ENVS" value="true" />
       <option name="SDK_HOME" value="" />
+      <option name="SDK_NAME" value="D:\PycharmProjects\LLM-Security-team\.venv" />
       <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
-      <option name="IS_MODULE_SDK" value="true" />
+      <option name="IS_MODULE_SDK" value="false" />
       <option name="ADD_CONTENT_ROOTS" value="true" />
       <option name="ADD_SOURCE_ROOTS" value="true" />
       <option name="DEBUG_JUST_MY_CODE" value="true" />
@@ -110,6 +136,7 @@
     </configuration>
     <recent_temporary>
       <list>
+        <item itemvalue="Python.masking" />
         <item itemvalue="Python tests.Python tests for tests.test_Chat.test_chat_success" />
         <item itemvalue="Python tests.Python tests for tests.test_health.test_health" />
       </list>
@@ -170,7 +197,15 @@
       <option name="project" value="LOCAL" />
       <updated>1797587735715</updated>
     </task>
-    <option name="localTasksCounter" value="6" />
+    <task id="LOCAL-00006" summary="базовое чтение файлов + установила tesseract для распознавания изображений (тоже без создания временных файлов)">
+      <option name="closed" value="true" />
+      <created>1797590053067</created>
+      <option name="number" value="00006" />
+      <option name="presentableId" value="LOCAL-00006" />
+      <option name="project" value="LOCAL" />
+      <updated>1797590053067</updated>
+    </task>
+    <option name="localTasksCounter" value="7" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -193,6 +228,7 @@
     <MESSAGE value="Проверка" />
     <MESSAGE value="Обновление" />
     <MESSAGE value="Реализовано базовое чтение файлов (из оперативной памяти, без сохранения на диск)" />
-    <option name="LAST_COMMIT_MESSAGE" value="Реализовано базовое чтение файлов (из оперативной памяти, без сохранения на диск)" />
+    <MESSAGE value="базовое чтение файлов + установила tesseract для распознавания изображений (тоже без создания временных файлов)" />
+    <option name="LAST_COMMIT_MESSAGE" value="базовое чтение файлов + установила tesseract для распознавания изображений (тоже без создания временных файлов)" />
   </component>
 </project>

@@ -12,6 +12,7 @@ class PIIEntity:
     end: int # где в запросе содержится ПД (конечный индекс не вкл)
     source: str # способ обнаружения. В дальнейшем применяется для удаления пересечений
     validation_status: str  = "UNKNOWN" #проверка на валидность. нужно для того, чтобы ошибочные данные все равно маскировались, но маскировались не все подряд цифры
+    country: str | None = None
 @dataclass (repr=False)
 class MaskingResult:
     masked_text: str # значение маскировки (обезличенная информация)
@@ -42,7 +43,6 @@ def build_patterns(rows): #получаем строки из БД
     return patterns
 def build_settings(rows):
     settings = {}
-
     for row in rows:
         if row.category not in settings:
             settings[row.category] = row.enabled
@@ -74,7 +74,11 @@ def build_ner_settings(rows):
 #     r"(?:,\s*(?:кв\.|квартира)\s*[0-9]+)?"
 # )
 # }
-
+VALIDATION_PRIORITY = {
+    "VALID": 3,
+    "UNKNOWN": 2,
+    "INVALID": 1
+}
 PATTERNS = {
     "EMAIL": [
         RegexRule(
@@ -92,11 +96,35 @@ PATTERNS = {
     )
 ],
     "INN": [
-        RegexRule(
-            pattern=r"(?<!\d)[0-9](?:[ ]*[0-9]){11}(?!\d)",
-            country="RU"
-        )
-    ],
+    RegexRule(
+        pattern=r"(?<!\d)[0-9](?:[ ]*[0-9]){11}(?!\d)",
+        country="RU"
+    ),
+    RegexRule(
+        pattern=r"\b[0-9]{12}\b",
+        country="KZ"
+    ),
+    RegexRule(
+        pattern=r"\b(?:[0-9]{9}|[A-Za-z]{2}[0-9]{7})\b",
+        country="BY"
+    ),
+    RegexRule(
+        pattern=r"\b[0-9]{8}\b",
+        country="AM"
+    ),
+    RegexRule(
+        pattern=r"\b[0-9]{14}\b",
+        country="KG"
+    ),
+    RegexRule(
+        pattern=r"\b(?:[0-9]{9}|[0-9]{3}-[0-9]{2}-[0-9]{4})\b",
+        country="US"
+    ),
+    RegexRule(
+        pattern=r"\b[0-9]{10}\b",
+        country="GB"
+    )
+],
 
     "SNILS": [
         RegexRule(
@@ -126,9 +154,22 @@ PATTERNS = {
             country="AM"
         ),
         RegexRule(
-            pattern=r"\bID[0-9]{7}\b",
+            pattern=r"\b[A-Za-z]{2}[0-9]{7}\b",
             country="KG"
         )
+        , RegexRule(
+    pattern=r"\b[0-9]{9}\b",
+    country="US"
+),
+RegexRule(
+    pattern=r"\b[A-Za-z][0-9]{8}\b",
+    country="US"
+),
+RegexRule(
+    pattern=r"\b[0-9]{9}\b",
+    country="GB"
+),
+
     ],
 
     "BANK_CARD": [
@@ -179,26 +220,142 @@ def validate_phone(phone: str, country=None):
             return phonenumbers.is_valid_number(number)
     except phonenumbers.NumberParseException:
         return False
-
-
+def norm_phone(phone: str, country=None): # нормализуем телефоны, чтобы у одинаковых (но записанных по-разному) телефонов был ОДИН якорь
+    try:
+        number = phonenumbers.parse(phone, country)
+        phone=phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.E164)
+        return phone
+    except phonenumbers.NumberParseException:
+        return phone
+def normalize_value(entity_type: str, value: str, country=None):
+    if entity_type == "PHONE":
+        return norm_phone(value, country)
+    if entity_type in {"INN", "SNILS", "BANK_CARD", "BANK_ACCOUNT"}:
+        return re.sub(r"\D", "", value)
+    if entity_type == "PASSPORT":
+        return re.sub(r"[ -]", "", value).upper()
+    if entity_type == "BIRTH_DATE":
+        try:
+            normalized = value.replace("/", ".").replace("-", ".")
+            parsed_date = datetime.strptime(normalized, "%d.%m.%Y")
+            return parsed_date.strftime("%Y-%m-%d")
+        except ValueError:
+            return value
+    return value
 # приведение записи телефона к общему виду
 def calculate_control_digit(digits, weights):
     total = 0
     for i in range(len(weights)):
         total = total + digits[i] * weights[i]
     return total%11%10 #функция вычисляет контрольную цифру ИНН
-def validate_inn(inn: str, country=None): # приведение записи ИНН к общему виду
-    normalized = re.sub(r"\D", "", inn)
-    if len(normalized) != 12:
-        return False
-    digits = []
-    for i in range(len(normalized)):
-        digits.append(int(normalized[i]))
-    weights1 = [7, 2, 4, 10, 3, 5, 9, 4, 6, 8]
-    weights2 = [3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8]
-    control1 = calculate_control_digit(digits, weights1)
-    control2 = calculate_control_digit(digits, weights2)
-    return control1 == digits[10] and control2 == digits[11]
+ # приведение записи ИНН к общему виду
+def validate_inn(inn: str, country=None):
+    normalized = re.sub(r"[ -]", "", inn).upper()
+    if country == "RU":
+        if not re.fullmatch(r"[0-9]{12}", normalized):
+            return False
+        digits = []
+        for i in range(len(normalized)):
+            digits.append(int(normalized[i]))
+        weights1 = [7, 2, 4, 10, 3, 5, 9, 4, 6, 8]
+        weights2 = [3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8]
+        control1 = calculate_control_digit(digits, weights1)
+        control2 = calculate_control_digit(digits, weights2)
+        return control1 == digits[10] and control2 == digits[11]
+    elif country == "KZ":
+        if not re.fullmatch(r"[0-9]{12}", normalized):
+            return False
+        digits = []
+        for i in range(len(normalized)):
+            digits.append(int(normalized[i]))
+        weights1 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        weights2 = [3, 4, 5, 6, 7, 8, 9, 10, 11, 1, 2]
+        total = 0
+        for i in range(len(weights1)):
+            total = total + digits[i] * weights1[i]
+        control = total % 11
+        if control == 10:
+            total = 0
+            for i in range(len(weights2)):
+                total = total + digits[i] * weights2[i]
+            control = total % 11
+        if control == 10:
+            return False
+        return control == digits[11]
+    elif country == "BY":
+        digits = []
+        if re.fullmatch(r"[0-9]{9}", normalized):
+            for i in range(len(normalized)):
+                digits.append(int(normalized[i]))
+        elif re.fullmatch(
+                r"[ABCEHKM][ABCEHKMOPT][0-9]{7}",
+                normalized
+        ):
+            first_values = {
+                "A": 10, "B": 11, "C": 12,
+                "E": 14, "H": 17, "K": 20, "M": 22
+            }
+            second_values = {
+                "A": 0, "B": 1, "C": 2, "E": 3,
+                "H": 4, "K": 5, "M": 6, "O": 7,
+                "P": 8, "T": 9
+            }
+            digits.append(first_values[normalized[0]])
+            digits.append(second_values[normalized[1]])
+            for i in range(2, len(normalized)):
+                digits.append(int(normalized[i]))
+        else:
+            return False
+        weights = [29, 23, 19, 17, 13, 7, 5, 3]
+        total = 0
+        for i in range(len(weights)):
+            total = total + digits[i] * weights[i]
+        control = total % 11
+        return control == digits[8]
+    elif country == "GB":
+        if not re.fullmatch(r"[0-9]{10}", normalized):
+            return False
+        digits = []
+        for i in range(len(normalized)):
+            digits.append(int(normalized[i]))
+        weights = [6, 7, 8, 9, 10, 5, 4, 3, 2]
+        total = 0
+        for i in range(len(weights)):
+            total = total + digits[i + 1] * weights[i]
+        remainder = total % 11
+        control_digits = [2, 1, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+        control = control_digits[remainder]
+        return control == digits[0]
+    elif country == "US":
+        if not re.fullmatch(r"[0-9]{9}", normalized):
+            return False
+        if normalized[0] == "9":
+            group = int(normalized[3:5])
+            return (
+                50 <= group <= 65
+                or 70 <= group <= 88
+                or 90 <= group <= 92
+                or 94 <= group <= 99
+            )
+        area = int(normalized[:3])
+        group = int(normalized[3:5])
+        serial = int(normalized[5:])
+        return (
+            area != 0
+            and area != 666
+            and area < 900
+            and group != 0
+            and serial != 0
+        )
+    elif country == "AM":
+        if not re.fullmatch(r"[0-9]{8}", normalized):
+            return False
+        return None
+    elif country == "KG":
+        if not re.fullmatch(r"[0-9]{14}", normalized):
+            return False
+        return None
+    return None
 def validate_snils(snils: str, country=None ):
     normalized = re.sub(r"\D", "", snils)
     if len(normalized) != 11:
@@ -214,12 +371,18 @@ def validate_snils(snils: str, country=None ):
     if control == 100:
         control = 0
     return control == digits[9] * 10 + digits[10]
-def validate_passport(text, start, end): # паспорт ищем по контексту, тк контрольной суммы/ четких правил нет
+def validate_passport_context(text, start, end): # паспорт ищем по контексту, тк контрольной суммы/ четких правил нет
     context_start = max(0, start - 50)
     context_end = min(len(text), end + 50)
     context = text[context_start:context_end]
     context = context.lower()
-    keywords = ["паспорт", "серия", "passport"]
+    keywords = ["паспорт", "серия паспорта", "номер паспорта",
+    "загранпаспорт",
+    "passport", "passport number", "passport no",
+    "пашпарт", "нумар пашпарта",
+    "төлқұжат",
+    "паспорт номери",
+    "անձնագիր", "անձնագրի համար"] # документы проверяются не только для России, поэтому еще иностранные слова
     for keyword in keywords:
         if keyword in context:
             return True
@@ -322,13 +485,30 @@ def validate_invalid_context(text, start, end, entity_type):
     context_end = min(len(text), end + 50)
     context = text[context_start:context_end]
     context = context.lower()
-    keywords = {"INN":["инн", "идентификационный номер"], "SNILS": ["снилс", "страховой номер"], "BANK_CARD": ["номер карты", "банковская карта"], "PHONE": ["телефон", "номер телефона", "мобильный", "phone", "тел."],
+    keywords = {"INN":["инн", "иин", "унп", "унн",
+    "идентификационный номер",
+    "налоговый номер",
+    "номер налогоплательщика",
+    "персональный идентификационный номер",
+    "персональный номер",
+    "пин",
+    "tin", "itin", "iin", "unp",
+    "ssn", "utr",
+    "tax identification number",
+    "taxpayer identification number",
+    "social security number",
+    "unique taxpayer reference",
+    "personal identification number",], "SNILS": ["снилс", "страховой номер"], "BANK_CARD": ["номер карты", "банковская карта"], "PHONE": ["телефон", "номер телефона", "мобильный", "phone", "тел."],
     "IP_ADDRESS": ["ip", "ip-адрес", "айпи"],
     "BIRTH_DATE": ["дата рождения", "родился", "родилась",
                    "года рождения", "д.р.", "день рождения"] }
     for keyword in keywords.get(entity_type, []):
-        if keyword in context:
-            return True
+        if entity_type == "INN":
+            if re.search(r"\b" + keyword + r"\b", context):
+                return True
+        else:
+            if keyword in context:
+                return True
     return False
 VALIDATORS = {
     "PHONE": validate_phone,
@@ -339,7 +519,7 @@ VALIDATORS = {
     "BIRTH_DATE": validate_birth_date
 }
 CONTEXT_VALIDATORS = {
-    "PASSPORT": validate_passport,
+    "PASSPORT": validate_passport_context(),
     "BANK_ACCOUNT": validate_bank_context,
     "BIRTH_DATE": validate_birth_date_context
 }
@@ -353,14 +533,16 @@ def detect_regex(text: str, patterns):
                 value = match.group()
                 validation_status = "UNKNOWN"
                 if entity_type in VALIDATORS:
-                    if not VALIDATORS[entity_type](value, rule.country):
+                    validation_result = VALIDATORS[entity_type](value, rule.country)
+                    if validation_result is True:
+                        validation_status = "VALID"
+                    elif validation_result is False:
                         validation_status = "INVALID"
                     else:
-                        validation_status = "VALID"
-                    if validation_status == "INVALID":
+                        validation_status = "UNKNOWN"
+                    if validation_status in {"INVALID", "UNKNOWN"}:
                         if not validate_invalid_context(
-                                text, match.start(), match.end(), entity_type
-                        ):
+                                text, match.start(), match.end(), entity_type):
                             continue
                 if entity_type in CONTEXT_VALIDATORS:
                     if not CONTEXT_VALIDATORS[entity_type](text, match.start(), match.end()):
@@ -371,7 +553,8 @@ def detect_regex(text: str, patterns):
                     start=match.start(),
                     end=match.end(),
                     source="REGEX",
-                validation_status=validation_status)
+                validation_status=validation_status,
+                country=rule.country)
                 entities.append(entity)
     return entities
 def detect_ner(text: str):
@@ -441,11 +624,17 @@ def edin_entities(text, regex_entities, ner_entities):
         if entity.start >= previous.end:
             result.append(entity)
             continue
+        if entity.end == previous.end and entity.start == previous.start:
+            if (VALIDATION_PRIORITY.get(entity.validation_status, 0) >
+                    VALIDATION_PRIORITY.get(previous.validation_status, 0)):
+                result[-1] = entity
+            continue
         if entity.end <= previous.end:
             continue
         previous.end = entity.end
         previous.value = text[previous.start:previous.end]
         previous.source = "MERGED"
+        previous.validation_status = "UNKNOWN"
     return result
 def mask_pii(text, entities):
     offset = 0
@@ -456,7 +645,10 @@ def mask_pii(text, entities):
     masked_count = 0
     for entity in entities:
         entity_type = entity.entity_type
-        key = (entity_type, entity.value)
+        key = (
+            entity_type,
+            normalize_value(entity_type, entity.value, entity.country)
+        )
         if key in used_markers:
             marker = used_markers[key]
         else:
@@ -464,7 +656,6 @@ def mask_pii(text, entities):
                 counters[entity_type] = 1
             else:
                 counters[entity_type] += 1
-
             marker = f"[{entity_type}_{counters[entity_type]}]"
             used_markers[key] = marker
             mapping[marker] = entity.value
