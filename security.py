@@ -44,7 +44,9 @@ SUPPORTED_LANGUAGES = {"ru", "en", "be", "kk", "hy", "ky"}
 
 DEFAULT_RULES: list[dict[str, Any]] = [
     {
-        "id": 1,
+        # id у правила по умолчанию не указываем:
+        # такого правила может не быть в таблице security_rules,
+        # и save_security_event() упадёт по внешнему ключу.
         "name": "Обнаружение пароля",
         # Ищем password/passwd/pwd и русские/другие распространённые подписи.
         "pattern": (
@@ -57,7 +59,6 @@ DEFAULT_RULES: list[dict[str, Any]] = [
         "enabled": True,
     },
     {
-        "id": 2,
         "name": "Обнаружение API-ключа",
         "pattern": (
             r"(?i)(?<!\w)(?:api[_-]?key|api[_-]?secret|"
@@ -69,7 +70,6 @@ DEFAULT_RULES: list[dict[str, Any]] = [
         "enabled": True,
     },
     {
-        "id": 3,
         "name": "Обнаружение токена",
         "pattern": (
             r"(?i)(?<!\w)(?:token|access[_-]?token|refresh[_-]?token|"
@@ -81,7 +81,6 @@ DEFAULT_RULES: list[dict[str, Any]] = [
         "enabled": True,
     },
     {
-        "id": 4,
         "name": "Маркер внутренней информации",
         "pattern": r"(?i)(?<!\w)INTERNAL_ONLY(?!\w)",
         "category": "INTERNAL",
@@ -90,7 +89,6 @@ DEFAULT_RULES: list[dict[str, Any]] = [
         "enabled": True,
     },
     {
-        "id": 5,
         "name": "Маркер конфиденциальной информации",
         "pattern": r"(?i)(?<!\w)CONFIDENTIAL_ONLY(?!\w)",
         "category": "COMMERCIAL",

@@ -1,5 +1,10 @@
+import asyncio
 from datetime import datetime, timezone
 from uuid import uuid4
+
+# to_thread позволяет выполнить синхронную функцию в отдельном потоке,
+# чтобы не блокировать event loop FastAPI.
+from asyncio import to_thread
 
 import httpx
 
@@ -369,7 +374,9 @@ async def notify_scan_result(
         }
 
     # Сохраняем события в базу.
-    saved_event_ids = save_alerts_to_database(events)
+    # save_alerts_to_database() синхронная, поэтому вызываем её через to_thread.
+    # Иначе на время записи в SQLite остановится обработка других запросов.
+    saved_event_ids = await to_thread(save_alerts_to_database,events)
 
     # Если получателей нет, ограничиваемся сохранением.
     if not webhook_urls:

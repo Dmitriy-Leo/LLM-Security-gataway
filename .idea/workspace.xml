@@ -4,9 +4,10 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Проверка">
+    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Доработка security и alerts. Добавила пару методов и другие языки">
+      <change afterPath="$PROJECT_DIR$/tests/test_alerts.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/tests/test_security.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/Стажировка.iml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/Стажировка.iml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/alerts.py" beforeDir="false" afterPath="$PROJECT_DIR$/alerts.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/security.py" beforeDir="false" afterPath="$PROJECT_DIR$/security.py" afterDir="false" />
     </list>
@@ -156,7 +157,15 @@
       <option name="project" value="LOCAL" />
       <updated>1797527067696</updated>
     </task>
-    <option name="localTasksCounter" value="4" />
+    <task id="LOCAL-00004" summary="Доработка security и alerts. Добавила пару методов и другие языки">
+      <option name="closed" value="true" />
+      <created>1797599974400</created>
+      <option name="number" value="00004" />
+      <option name="presentableId" value="LOCAL-00004" />
+      <option name="project" value="LOCAL" />
+      <updated>1797599974400</updated>
+    </task>
+    <option name="localTasksCounter" value="5" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -177,6 +186,7 @@
     <MESSAGE value="Добавил ветку develop и начал рабоать с main.py" />
     <MESSAGE value="Создал сервер" />
     <MESSAGE value="Проверка" />
-    <option name="LAST_COMMIT_MESSAGE" value="Проверка" />
+    <MESSAGE value="Доработка security и alerts. Добавила пару методов и другие языки" />
+    <option name="LAST_COMMIT_MESSAGE" value="Доработка security и alerts. Добавила пару методов и другие языки" />
   </component>
 </project>
