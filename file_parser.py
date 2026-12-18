@@ -9,9 +9,12 @@ from openpyxl.utils.exceptions import InvalidFileException
 from zipfile import BadZipFile
 import pymupdf
 from io import StringIO,BytesIO
-from zipfile import BadZipFile
+from zipfile import ZipFile,BadZipFile
 from pathlib import Path
+import os
+import subprocess
 # доступ к файлам через оперативную память, чтобы ПДн не оставить на диске
+TESSERACT_PATH = os.getenv("TESSERACT_PATH", "tesseract")
 class FileParser:
     @staticmethod
     def read_txt(file_bytes: bytes):
@@ -53,6 +56,14 @@ class FileParser:
                         for cell in row.cells:
                             text += cell.text + "\t"
                         text += "\n"
+            with ZipFile(BytesIO(file_bytes)) as archive:
+                for name in archive.namelist():
+                    if name.startswith("word/media/") and not name.endswith("/"):
+                        image_bytes = archive.read(name)
+                        image_text = FileParser.read_image(image_bytes)
+                        if image_text is None:
+                            return None
+                        text += image_text + "\n"
             return text
         except UnicodeDecodeError:
             print("Ошибка декодирования")
@@ -77,6 +88,14 @@ class FileParser:
                         else:
                             text += "\t"
                     text += "\n"
+            with ZipFile(BytesIO(file_bytes)) as archive:
+                for name in archive.namelist():
+                    if name.startswith("xl/media/") and not name.endswith("/"):
+                        image_bytes = archive.read(name)
+                        image_text = FileParser.read_image(image_bytes)
+                        if image_text is None:
+                            return None
+                        text += image_text + "\n"
             return text
         except UnicodeDecodeError:
             print("Ошибка декодирования")
@@ -99,6 +118,12 @@ class FileParser:
                     return None
                 for page in document:
                     text+=page.get_text()+"\n"
+                    pixmap = page.get_pixmap(dpi=300)
+                    image_bytes = pixmap.tobytes("png")
+                    image_text = FileParser.read_image(image_bytes)
+                    if image_text is None:
+                        return None
+                    text += image_text + "\n"
                 return text
         except UnicodeDecodeError:
             print("Ошибка декодирования")
@@ -116,10 +141,44 @@ class FileParser:
             ".csv": FileParser.read_csv,
             ".docx": FileParser.read_docx,
             ".xlsx": FileParser.read_excel,
-            ".pdf": FileParser.read_pdf
+            ".pdf": FileParser.read_pdf,
+    ".png": FileParser.read_image,
+    ".jpg": FileParser.read_image,
+    ".jpeg": FileParser.read_image
         }
         parser = parsers.get(extension)
         if parser is None:
             print("Неподдерживаемый формат файла")
             return None
         return parser(file_bytes)
+
+    @staticmethod
+    def read_image(image_bytes: bytes):
+        try:
+            result = subprocess.run(
+                [
+                    TESSERACT_PATH,
+                    "stdin",
+                    "stdout",
+                    "-l",
+                    "rus+eng"
+                ],
+                input=image_bytes,
+                capture_output=True,
+                timeout=30
+            ) # Запуск Tesseract для распознавания текста из изображения без !сохранения на диск!
+            if result.returncode != 0:
+                print("Ошибка распознавания изображения")
+                return None
+            text = result.stdout.decode("utf-8")
+            return text
+        except subprocess.TimeoutExpired:
+            print("Превышено время распознавания")
+        except FileNotFoundError:
+            print("Tesseract не найден")
+        except PermissionError:
+            print("Нет доступа к запуску Tesseract")
+        except UnicodeDecodeError:
+            print("Ошибка декодирования текста")
+
+        return None
