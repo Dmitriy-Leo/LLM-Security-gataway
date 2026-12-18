@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 import re
-
 import phonenumbers
 from datetime import datetime
 from natasha import Segmenter, NewsEmbedding, NewsNERTagger, Doc
@@ -56,24 +55,6 @@ def build_ner_settings(rows):
         if row.pattern is None:
             ner_settings[row.category] = row.enabled
     return ner_settings
-# PATTERNS = {
-#     "EMAIL": r"[a-zA-Z0-9._+-]+@([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}",
-#     "PHONE": r"(?<![\d+])(?:\+7|8)(?:[ ()-]*[0-9]){10}(?!\d)",
-#     "INN": r"(?<!\d)[0-9](?:[ ]*[0-9]){11}(?!\d)",
-#     "SNILS": r"(?<!\d)[0-9](?:[ -]*[0-9]){10}(?!\d)",
-#     "PASSPORT": r"(?<!\d)[0-9](?:[ -]*[0-9]){9}(?!\d)",
-#     "BANK_CARD": r"(?<!\d)[0-9](?:[ -]*[0-9]){12,18}(?!\d)",
-#     "IP_ADDRESS": r"(?<![\d.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![\d.])",
-#     "BANK_ACCOUNT": r"(?<!\d)[0-9](?:[ ]*[0-9]){19}(?!\d)",
-#     "BIRTH_DATE": r"(?<!\d)[0-9]{1,2}[./-][0-9]{1,2}[./-][0-9]{4}(?!\d)",
-#     "ADDRESS": (
-#     r"(?i)\b(?:ул\.|улица|проспект|пр-т|переулок|пер\.|бульвар|шоссе)\s+"
-#     r"[А-Яа-яЁё0-9-]+(?:[ \t]+[А-Яа-яЁё0-9-]+){0,3}"
-#     r"(?:,\s*(?:д\.|дом)?\s*[0-9]+[А-Яа-яЁё]?(?:/[0-9]+)?)?"
-#     r"(?:,\s*(?:корпус|корп\.|к\.)\s*[0-9]+)?"
-#     r"(?:,\s*(?:кв\.|квартира)\s*[0-9]+)?"
-# )
-# }
 VALIDATION_PRIORITY = {
     "VALID": 3,
     "UNKNOWN": 2,
@@ -125,13 +106,24 @@ PATTERNS = {
         country="GB"
     )
 ],
-
     "SNILS": [
-        RegexRule(
-            pattern=r"(?<!\d)[0-9](?:[ -]*[0-9]){10}(?!\d)",
-            country="RU"
-        )
-    ],
+    RegexRule(
+        pattern=r"(?<!\d)[0-9](?:[ -]*[0-9]){10}(?!\d)",
+        country="RU"
+    ),
+    RegexRule(
+        pattern=r"\b[0-9]{7}[A-Za-z][0-9]{3}[A-Za-z]{2}[0-9]\b",
+        country="BY"
+    ),
+    RegexRule(
+        pattern=r"\b[0-9]{10}\b",
+        country="AM"
+    ),
+    RegexRule(
+        pattern=r"\b[A-Za-z]{2}(?:[ ]*[0-9]){6}[ ]*[A-Za-z]\b",
+        country="GB"
+    )
+],
     "PASSPORT": [
         RegexRule(
             pattern=r"(?<!\d)[0-9](?:[ -]*[0-9]){9}(?!\d)",
@@ -180,15 +172,42 @@ RegexRule(
 
     "IP_ADDRESS": [
         RegexRule(
-            pattern=r"(?<![\d.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![\d.])"
+            pattern=r"(?<![\d.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?!\d|\.\d)"
         )
     ],
-
     "BANK_ACCOUNT": [
         RegexRule(
             pattern=r"(?<!\d)[0-9](?:[ ]*[0-9]){19}(?!\d)",
             country="RU"
-        )
+        ),
+        RegexRule(
+            pattern=r"(?i)\bBY[0-9]{2}(?:[ ]*[A-Z0-9]){24}\b",
+            country="BY"
+        ),
+        RegexRule(
+            pattern=r"(?i)\bKZ[0-9]{2}(?:[ ]*[A-Z0-9]){16}\b",
+            country="KZ"
+        ),
+        RegexRule(
+            pattern=r"(?i)\bGB[0-9]{2}(?:[ ]*[A-Z0-9]){18}\b",
+            country="GB"
+        ),
+RegexRule(
+    pattern=r"\b[0-9]{16}\b",
+    country="KG"
+),
+RegexRule(
+    pattern=r"\b[0-9]{12}(?:-?[0-9]{1,4})?\b",
+    country="AM"
+),
+RegexRule(
+    pattern=r"\b[0-9]{8}\b",
+    country="GB"
+),
+RegexRule(
+    pattern=r"\b[0-9]{4,17}\b",
+    country="US"
+)
     ],
     "BIRTH_DATE": [
         RegexRule(
@@ -230,7 +249,9 @@ def norm_phone(phone: str, country=None): # нормализуем телефо�
 def normalize_value(entity_type: str, value: str, country=None):
     if entity_type == "PHONE":
         return norm_phone(value, country)
-    if entity_type in {"INN", "SNILS", "BANK_CARD", "BANK_ACCOUNT"}:
+    if entity_type in {"INN", "SNILS", "BANK_ACCOUNT"}:
+        return re.sub(r"[ -]", "", value).upper()
+    if entity_type == "BANK_CARD":
         return re.sub(r"\D", "", value)
     if entity_type == "PASSPORT":
         return re.sub(r"[ -]", "", value).upper()
@@ -356,21 +377,83 @@ def validate_inn(inn: str, country=None):
             return False
         return None
     return None
-def validate_snils(snils: str, country=None ):
-    normalized = re.sub(r"\D", "", snils)
-    if len(normalized) != 11:
-        return False
-    digits = []
-    for i in range(len(normalized)):
-        digits.append(int(normalized[i]))
-    weights = [9, 8, 7, 6, 5, 4, 3, 2, 1]
-    total = 0
-    for i in range(len(weights)):
-        total = total + digits[i] * weights[i]
-    control = total % 101
-    if control == 100:
-        control = 0
-    return control == digits[9] * 10 + digits[10]
+def validate_snils(snils: str, country=None):
+    normalized = re.sub(r"[ -]", "", snils).upper()
+    if country == "RU":
+        if not re.fullmatch(r"[0-9]{11}", normalized):
+            return False
+        digits = []
+        for i in range(len(normalized)):
+            digits.append(int(normalized[i]))
+        weights = [9, 8, 7, 6, 5, 4, 3, 2, 1]
+        total = 0
+        for i in range(len(weights)):
+            total = total + digits[i] * weights[i]
+        control = total % 101
+        if control == 100:
+            control = 0
+        return control == digits[9] * 10 + digits[10]
+    elif country == "BY":
+        if not re.fullmatch(
+                r"[0-9]{7}[A-Z][0-9]{3}[A-Z]{2}[0-9]",
+                normalized
+        ):
+            return False
+        if not re.fullmatch(
+                r"7[0-9]{6}A[0-9]{3}PB[0-9]",
+                normalized
+        ):
+            return None
+        alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        digits = []
+        for i in range(len(normalized)):
+            for j in range(len(alphabet)):
+                if normalized[i] == alphabet[j]:
+                    digits.append(j)
+                    break
+        weights = [7, 3, 1]
+        total = 0
+        for i in range(13):
+            total = total + digits[i] * weights[i % 3]
+        control = total % 10
+        return control == digits[13]
+    elif country == "AM":
+        if not re.fullmatch(r"[0-9]{10}", normalized):
+            return False
+        digits = []
+        for i in range(len(normalized)):
+            digits.append(int(normalized[i]))
+        weights1 = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+        weights2 = [3, 4, 5, 6, 7, 8, 9, 10, 11]
+        total = 0
+        for i in range(len(weights1)):
+            total = total + digits[i] * weights1[i]
+        control = total % 11
+        if control == 10:
+            total = 0
+            for i in range(len(weights2)):
+                total = total + digits[i] * weights2[i]
+            control = total % 11
+        if control == 10:
+            control = 0
+        return control == digits[9]
+    elif country == "GB":
+        if not re.fullmatch(r"[A-Z]{2}[0-9]{6}[A-D]", normalized):
+            return False
+        invalid_letters = ["D", "F", "I", "Q", "U", "V"]
+        if normalized[0] in invalid_letters:
+            return False
+        if normalized[1] in invalid_letters:
+            return False
+        if normalized[1] == "O":
+            return False
+        invalid_prefixes = [
+            "BG", "GB", "KN", "NK", "NT", "TN", "ZZ"
+        ]
+        if normalized[:2] in invalid_prefixes:
+            return False
+        return True
+    return None
 def validate_passport_context(text, start, end): # паспорт ищем по контексту, тк контрольной суммы/ четких правил нет
     context_start = max(0, start - 50)
     context_end = min(len(text), end + 50)
@@ -387,6 +470,70 @@ def validate_passport_context(text, start, end): # паспорт ищем по 
         if keyword in context:
             return True
     return False
+def validate_bank_account(account: str, country=None):
+    normalized = re.sub(r"[ -]", "", account).upper()
+    if country == "RU":
+        if not re.fullmatch(r"[0-9]{20}", normalized):
+            return False
+        return None
+    elif country == "BY":
+        if not re.fullmatch(
+                r"BY[0-9]{2}[A-Z0-9]{4}[0-9]{4}[A-Z0-9]{16}",
+                normalized
+        ):
+            return False
+    elif country == "KZ":
+        if not re.fullmatch(
+                r"KZ[0-9]{5}[A-Z0-9]{13}",
+                normalized
+        ):
+            return False
+    elif country == "KG":
+        if not re.fullmatch(r"[0-9]{16}", normalized):
+            return False
+        control = int(normalized[:14]) % 97
+        if control == 0:
+            control = 97
+        return control == int(normalized[14:])
+    elif country == "GB":
+        if re.fullmatch(r"[0-9]{8}", normalized):
+            return None
+        if not re.fullmatch(
+                r"GB[0-9]{2}[A-Z]{4}[0-9]{14}",
+                normalized
+        ):
+            return False
+    elif country == "US":
+        if not re.fullmatch(r"[0-9]{4,17}", normalized):
+            return False
+        return None
+    elif country == "AM":
+        if not re.fullmatch(r"[0-9]{12,16}", normalized):
+            return False
+        digits = []
+        for i in range(12):
+            digits.append(int(normalized[i]))
+        total = 0
+        for i in range(11):
+            digit = digits[i]
+            if i % 2 == 0:
+                digit = digit * 2
+                if digit > 9:
+                    digit = digit - 9
+            total = total + digit
+        control = (10 - total % 10) % 10
+        return control == digits[11]
+    else:
+        return None
+    normalized = normalized[4:] + normalized[:4]
+    alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    digits = ""
+    for i in range(len(normalized)):
+        for j in range(len(alphabet)):
+            if normalized[i] == alphabet[j]:
+                digits = digits + str(j)
+                break
+    return int(digits) % 97 == 1
 def validate_bank_card(card, country=None):
     normalized = re.sub(r"\D", "", card)
     if len(normalized) < 13 or len(normalized) > 19:
@@ -498,10 +645,36 @@ def validate_invalid_context(text, start, end, entity_type):
     "taxpayer identification number",
     "social security number",
     "unique taxpayer reference",
-    "personal identification number",], "SNILS": ["снилс", "страховой номер"], "BANK_CARD": ["номер карты", "банковская карта"], "PHONE": ["телефон", "номер телефона", "мобильный", "phone", "тел."],
+    "personal identification number",],
+    "SNILS": [ "снилс",
+    "страховой номер",
+    "страховое свидетельство",
+    "личный номер",
+    "идентификационный номер",
+    "нзоу",
+    "инпу",
+    "номер общественных услуг",
+    "public services number",
+    "social security number",
+    "national insurance number",
+    "nino"], "BANK_CARD": ["номер карты", "банковская карта"], "PHONE": ["телефон", "номер телефона", "мобильный", "phone", "тел."],
     "IP_ADDRESS": ["ip", "ip-адрес", "айпи"],
     "BIRTH_DATE": ["дата рождения", "родился", "родилась",
-                   "года рождения", "д.р.", "день рождения"] }
+                   "года рождения", "д.р.", "день рождения"],
+                "BANK_ACCOUNT": [
+                    "счёт",
+                    "счет",
+                    "номер счёта",
+                    "номер счета",
+                    "расчетный счет",
+                    "расчётный счёт",
+                    "р/с",
+                    "account",
+                    "account number",
+                    "bank account",
+                    "iban"
+                ]
+                }
     for keyword in keywords.get(entity_type, []):
         if entity_type == "INN":
             if re.search(r"\b" + keyword + r"\b", context):
@@ -516,11 +689,11 @@ VALIDATORS = {
     "SNILS": validate_snils,
     "BANK_CARD": validate_bank_card,
     "IP_ADDRESS": validate_ip,
-    "BIRTH_DATE": validate_birth_date
+    "BIRTH_DATE": validate_birth_date,
+    "BANK_ACCOUNT": validate_bank_account
 }
 CONTEXT_VALIDATORS = {
-    "PASSPORT": validate_passport_context(),
-    "BANK_ACCOUNT": validate_bank_context,
+    "PASSPORT": validate_passport_context,
     "BIRTH_DATE": validate_birth_date_context
 }
 def detect_regex(text: str, patterns):
