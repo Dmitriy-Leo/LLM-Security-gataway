@@ -3,6 +3,8 @@ from time import perf_counter
 
 from schemas import ChatRequest, ChatResponse
 from llm import call_llm, LLMTimeout, LLMUnavailable
+from security import scan_text
+from masking import masking, restore_pii, PATTERNS
 
 api_router = APIRouter()
 
@@ -13,6 +15,19 @@ async def health_check():
 @api_router.post("/v1/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest) -> ChatResponse:
     start = perf_counter()
+
+    #Проверка перед вызовом ллм
+    scan_req = scan_text(request.prompt, direction="request")
+
+    if scan_req.get("blocked"):
+        latency_ms = (perf_counter() - start) * 1000
+        return ChatResponse(
+            answer="Запрос заблокирован системой безопасности",
+            model=request.model,
+            latency_ms=latency_ms,
+            blocked=True,
+        )
+
     try:
         answer = await call_llm(request.model, request.prompt)
     except LLMTimeout:
