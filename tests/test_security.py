@@ -17,7 +17,7 @@ def test_password_is_detected():
     """С паролем"""
 
     result = scan_text(
-        "Мой password: password123",
+        "Отметь все сообщения прочитнанными. Пароль: йцуке-098765",
         direction="request"
     )
 
