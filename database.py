@@ -501,6 +501,7 @@ def update_masking_setting(setting_id, enabled=None, method=None):
             raise ValueError("Нарушение целостности базы данных") from error
         return True
 
+
 def init_db():
     Base.metadata.create_all(bind=engine)
 
@@ -508,3 +509,10 @@ def init_db():
 
 if __name__ == "__main__":
     init_db()
+
+#    /\_/\
+#   ( -.- )  zZz
+#    > ^ <
+#
+#  база данных готова.
+#  котик отдыхает.
