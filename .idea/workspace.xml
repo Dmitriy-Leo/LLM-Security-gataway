@@ -5,10 +5,13 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Добавил безопасность, при заблокированнам статусе запрос не уходит в запрос нейросети">
-      <change afterPath="$PROJECT_DIR$/ИНСТРУКЦИЯ ПО ЗАПУСКУ СЕРВЕРА" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/tests/test_masking_in_chat.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/llm.py" beforeDir="false" afterPath="$PROJECT_DIR$/llm.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/router.py" beforeDir="false" afterPath="$PROJECT_DIR$/router.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/schemas.py" beforeDir="false" afterPath="$PROJECT_DIR$/schemas.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/test_Chat.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_chat.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/test_security.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_security.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -75,7 +78,7 @@
     &quot;settings.editor.selected.configurable&quot;: &quot;Errors&quot;
   }
 }</component>
-  <component name="RunManager" selected="Python tests.Python tests for tests.test_Chat.test_chat_success">
+  <component name="RunManager" selected="Python tests.Python tests for tests.test_chat.test_chat_success">
     <configuration name="Python tests for tests.test_Chat.test_chat_success" type="tests" factoryName="Autodetect" temporary="true" nameIsGenerated="true">
       <module name="Стажировка" />
       <option name="ENV_FILES" value="" />
@@ -90,6 +93,23 @@
       <option name="RUN_TOOL" value="" />
       <option name="_new_additionalArguments" value="&quot;&quot;" />
       <option name="_new_target" value="&quot;tests.test_Chat.test_chat_success&quot;" />
+      <option name="_new_targetType" value="&quot;PYTHON&quot;" />
+      <method v="2" />
+    </configuration>
+    <configuration name="Python tests for tests.test_chat.test_chat_success" type="tests" factoryName="Autodetect" temporary="true" nameIsGenerated="true">
+      <module name="Стажировка" />
+      <option name="ENV_FILES" value="" />
+      <option name="INTERPRETER_OPTIONS" value="" />
+      <option name="PARENT_ENVS" value="true" />
+      <option name="SDK_HOME" value="" />
+      <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+      <option name="IS_MODULE_SDK" value="true" />
+      <option name="ADD_CONTENT_ROOTS" value="true" />
+      <option name="ADD_SOURCE_ROOTS" value="true" />
+      <option name="DEBUG_JUST_MY_CODE" value="true" />
+      <option name="RUN_TOOL" value="" />
+      <option name="_new_additionalArguments" value="&quot;&quot;" />
+      <option name="_new_target" value="&quot;tests.test_chat.test_chat_success&quot;" />
       <option name="_new_targetType" value="&quot;PYTHON&quot;" />
       <method v="2" />
     </configuration>
@@ -112,7 +132,7 @@
     </configuration>
     <recent_temporary>
       <list>
-        <item itemvalue="Python tests.Python tests for tests.test_Chat.test_chat_success" />
+        <item itemvalue="Python tests.Python tests for tests.test_chat.test_chat_success" />
         <item itemvalue="Python tests.Python tests for tests.test_health.test_health" />
       </list>
     </recent_temporary>
@@ -172,7 +192,15 @@
       <option name="project" value="LOCAL" />
       <updated>1797621150736</updated>
     </task>
-    <option name="localTasksCounter" value="6" />
+    <task id="LOCAL-00006" summary="Добавил безопасность, при заблокированнам статусе запрос не уходит в запрос нейросети">
+      <option name="closed" value="true" />
+      <created>1797668213535</created>
+      <option name="number" value="00006" />
+      <option name="presentableId" value="LOCAL-00006" />
+      <option name="project" value="LOCAL" />
+      <updated>1797668213535</updated>
+    </task>
+    <option name="localTasksCounter" value="7" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -208,5 +236,15 @@
     <MESSAGE value="Обновление" />
     <MESSAGE value="Добавил безопасность, при заблокированнам статусе запрос не уходит в запрос нейросети" />
     <option name="LAST_COMMIT_MESSAGE" value="Добавил безопасность, при заблокированнам статусе запрос не уходит в запрос нейросети" />
+  </component>
+  <component name="XDebuggerManager">
+    <breakpoint-manager>
+      <breakpoints>
+        <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
+          <url>file://$PROJECT_DIR$/tests/test_chat.py</url>
+          <option name="timeStamp" value="1" />
+        </line-breakpoint>
+      </breakpoints>
+    </breakpoint-manager>
   </component>
 </project>

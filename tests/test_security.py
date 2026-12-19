@@ -2,6 +2,38 @@ import pytest
 
 from security import scan_text
 
+#ДОБАВИЛ ТЕСТ НА ПРОВЕРКУ ОТВЕТА
+from unittest.mock import AsyncMock, patch
+from fastapi.testclient import TestClient
+from main import app
+
+client = TestClient(app)
+
+
+def test_response_blocked():
+    with patch("router.call_llm", new_callable=AsyncMock, return_value="password=secret123"):
+        r = client.post(
+            "/v1/chat",
+            json={"user_id": "u1", "model": "gpt", "prompt": "hello"},
+        )
+    assert r.status_code == 200
+    data = r.json()
+    assert data["blocked"] is True
+    assert isinstance(data["llm_ms"], float)
+    assert data["security_ms"] >= 0
+
+def test_blocked_request():
+    r = client.post(
+        "/v1/chat",
+        json={"user_id": "u1", "model": "gpt", "prompt": "password=secret123"},
+    )
+    assert r.status_code == 200
+    data = r.json()
+    assert data["blocked"] is True
+    assert data["llm_ms"] is None
+    assert data["security_ms"] >= 0
+    assert data["latency_ms"] >= 0
+
 def test_normal_text_is_allowed():
     """Обычный текст без угроз."""
 

@@ -27,6 +27,10 @@ class LLMTimeout(LLMError):
 
 class LLMUnavailable(LLMError):
     pass
+class LLMConfigError(LLMUnavailable):
+    """Ошибка конфигурации LLM (нет ключа или пустой env)."""
+
+
 async def _call_openai_compatible(url: str, api_key: str, provider_model: str, prompt: str) -> str:
     headers = {
         "Authorization": f"Bearer {api_key}",
@@ -61,7 +65,7 @@ async def call_llm(model: str, prompt: str) -> str:
     api_key = os.getenv("OPENROUTER_API_KEY")
 
     if not api_key:
-        raise LLMUnavailable("OPENROUTER_API_KEY is not set")
+        raise LLMConfigError("OPENROUTER_API_KEY is not set")
 
     provider_model = MODEL_MAP.get(model)
     if not provider_model:
