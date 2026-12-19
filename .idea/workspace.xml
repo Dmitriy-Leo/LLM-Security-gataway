@@ -4,14 +4,12 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Добавил безопасность, при заблокированнам статусе запрос не уходит в запрос нейросети">
-      <change afterPath="$PROJECT_DIR$/tests/test_masking_in_chat.py" afterDir="false" />
+    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Доработка security и alerts. Добавила пару методов и другие языки">
+      <change afterPath="$PROJECT_DIR$/tests/test_alerts.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/tests/test_security.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/llm.py" beforeDir="false" afterPath="$PROJECT_DIR$/llm.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/router.py" beforeDir="false" afterPath="$PROJECT_DIR$/router.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/schemas.py" beforeDir="false" afterPath="$PROJECT_DIR$/schemas.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tests/test_Chat.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_chat.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tests/test_security.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_security.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/alerts.py" beforeDir="false" afterPath="$PROJECT_DIR$/alerts.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/security.py" beforeDir="false" afterPath="$PROJECT_DIR$/security.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -42,7 +40,7 @@
   <component name="GithubPullRequestsUISettings">{
   &quot;selectedUrlAndAccountId&quot;: {
     &quot;url&quot;: &quot;https://github.com/Dmitriy-Leo/LLM-Security-gataway.git&quot;,
-    &quot;accountId&quot;: &quot;dbb9a6ae-63ec-4ad7-9564-4cc9bd9719b6&quot;
+    &quot;accountId&quot;: &quot;78866d40-2895-4c0d-a2c6-b53c3bea3cb4&quot;
   }
 }</component>
   <component name="ProjectColorInfo">{
@@ -78,7 +76,7 @@
     &quot;settings.editor.selected.configurable&quot;: &quot;Errors&quot;
   }
 }</component>
-  <component name="RunManager" selected="Python tests.Python tests for tests.test_chat.test_chat_success">
+  <component name="RunManager" selected="Python tests.Python tests for tests.test_Chat.test_chat_success">
     <configuration name="Python tests for tests.test_Chat.test_chat_success" type="tests" factoryName="Autodetect" temporary="true" nameIsGenerated="true">
       <module name="Стажировка" />
       <option name="ENV_FILES" value="" />
@@ -89,27 +87,9 @@
       <option name="IS_MODULE_SDK" value="true" />
       <option name="ADD_CONTENT_ROOTS" value="true" />
       <option name="ADD_SOURCE_ROOTS" value="true" />
-      <option name="DEBUG_JUST_MY_CODE" value="true" />
       <option name="RUN_TOOL" value="" />
       <option name="_new_additionalArguments" value="&quot;&quot;" />
       <option name="_new_target" value="&quot;tests.test_Chat.test_chat_success&quot;" />
-      <option name="_new_targetType" value="&quot;PYTHON&quot;" />
-      <method v="2" />
-    </configuration>
-    <configuration name="Python tests for tests.test_chat.test_chat_success" type="tests" factoryName="Autodetect" temporary="true" nameIsGenerated="true">
-      <module name="Стажировка" />
-      <option name="ENV_FILES" value="" />
-      <option name="INTERPRETER_OPTIONS" value="" />
-      <option name="PARENT_ENVS" value="true" />
-      <option name="SDK_HOME" value="" />
-      <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
-      <option name="IS_MODULE_SDK" value="true" />
-      <option name="ADD_CONTENT_ROOTS" value="true" />
-      <option name="ADD_SOURCE_ROOTS" value="true" />
-      <option name="DEBUG_JUST_MY_CODE" value="true" />
-      <option name="RUN_TOOL" value="" />
-      <option name="_new_additionalArguments" value="&quot;&quot;" />
-      <option name="_new_target" value="&quot;tests.test_chat.test_chat_success&quot;" />
       <option name="_new_targetType" value="&quot;PYTHON&quot;" />
       <method v="2" />
     </configuration>
@@ -123,7 +103,6 @@
       <option name="IS_MODULE_SDK" value="true" />
       <option name="ADD_CONTENT_ROOTS" value="true" />
       <option name="ADD_SOURCE_ROOTS" value="true" />
-      <option name="DEBUG_JUST_MY_CODE" value="true" />
       <option name="RUN_TOOL" value="" />
       <option name="_new_additionalArguments" value="&quot;&quot;" />
       <option name="_new_target" value="&quot;tests.test_health.test_health&quot;" />
@@ -132,7 +111,9 @@
     </configuration>
     <recent_temporary>
       <list>
-        <item itemvalue="Python tests.Python tests for tests.test_chat.test_chat_success" />
+        <item itemvalue="Python tests.Python tests for tests.test_health.test_health" />
+        <item itemvalue="Python tests.Python tests for tests.test_Chat.test_chat_success" />
+        <item itemvalue="Python tests.Python tests for tests.test_Chat.test_chat_success" />
         <item itemvalue="Python tests.Python tests for tests.test_health.test_health" />
       </list>
     </recent_temporary>
@@ -140,7 +121,7 @@
   <component name="SharedIndexes">
     <attachedChunks>
       <set>
-        <option value="bundled-python-sdk-73a66231627c-5bd6d13a2a75-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-262.10968.92" />
+        <option value="bundled-python-sdk-f2b7a9f6281b-6e1f45a539f7-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-253.29346.142" />
       </set>
     </attachedChunks>
   </component>
@@ -176,31 +157,15 @@
       <option name="project" value="LOCAL" />
       <updated>1797527067696</updated>
     </task>
-    <task id="LOCAL-00004" summary="Обновление">
+    <task id="LOCAL-00004" summary="Доработка security и alerts. Добавила пару методов и другие языки">
       <option name="closed" value="true" />
-      <created>1797535016642</created>
+      <created>1797599974400</created>
       <option name="number" value="00004" />
       <option name="presentableId" value="LOCAL-00004" />
       <option name="project" value="LOCAL" />
-      <updated>1797535016642</updated>
+      <updated>1797599974400</updated>
     </task>
-    <task id="LOCAL-00005" summary="Добавил безопасность, при заблокированнам статусе запрос не уходит в запрос нейросети">
-      <option name="closed" value="true" />
-      <created>1797621150736</created>
-      <option name="number" value="00005" />
-      <option name="presentableId" value="LOCAL-00005" />
-      <option name="project" value="LOCAL" />
-      <updated>1797621150736</updated>
-    </task>
-    <task id="LOCAL-00006" summary="Добавил безопасность, при заблокированнам статусе запрос не уходит в запрос нейросети">
-      <option name="closed" value="true" />
-      <created>1797668213535</created>
-      <option name="number" value="00006" />
-      <option name="presentableId" value="LOCAL-00006" />
-      <option name="project" value="LOCAL" />
-      <updated>1797668213535</updated>
-    </task>
-    <option name="localTasksCounter" value="7" />
+    <option name="localTasksCounter" value="5" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -211,19 +176,7 @@
       <map>
         <entry key="MAIN">
           <value>
-            <State>
-              <option name="FILTERS">
-                <map>
-                  <entry key="branch">
-                    <value>
-                      <list>
-                        <option value="develop" />
-                      </list>
-                    </value>
-                  </entry>
-                </map>
-              </option>
-            </State>
+            <State />
           </value>
         </entry>
       </map>
@@ -233,18 +186,7 @@
     <MESSAGE value="Добавил ветку develop и начал рабоать с main.py" />
     <MESSAGE value="Создал сервер" />
     <MESSAGE value="Проверка" />
-    <MESSAGE value="Обновление" />
-    <MESSAGE value="Добавил безопасность, при заблокированнам статусе запрос не уходит в запрос нейросети" />
-    <option name="LAST_COMMIT_MESSAGE" value="Добавил безопасность, при заблокированнам статусе запрос не уходит в запрос нейросети" />
-  </component>
-  <component name="XDebuggerManager">
-    <breakpoint-manager>
-      <breakpoints>
-        <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
-          <url>file://$PROJECT_DIR$/tests/test_chat.py</url>
-          <option name="timeStamp" value="1" />
-        </line-breakpoint>
-      </breakpoints>
-    </breakpoint-manager>
+    <MESSAGE value="Доработка security и alerts. Добавила пару методов и другие языки" />
+    <option name="LAST_COMMIT_MESSAGE" value="Доработка security и alerts. Добавила пару методов и другие языки" />
   </component>
 </project>
