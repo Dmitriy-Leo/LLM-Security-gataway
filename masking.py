@@ -29,16 +29,17 @@ ner_tagger = NewsNERTagger(embedding)
 def build_patterns(rows): #получаем строки из БД
     patterns = {}
     for row in rows:
-        if row.pattern is None:
+        if row.parameters.get("type") != "masking_regex":
             continue
-        if row.category not in patterns:
-            patterns[row.category] = []
+        category = row.parameters["category"]
+        if category not in patterns:
+            patterns[category] = []
         rule = RegexRule(
-            pattern=row.pattern,
-            country=row.country,
+            pattern=row.parameters["pattern"],
+            country=row.parameters.get("country"),
             active=row.enabled
         )
-        patterns[row.category].append(rule)
+        patterns[category].append(rule)
     return patterns
 def build_settings(rows):
     settings = {}
@@ -866,3 +867,4 @@ def masking(text, settings,patterns, ner_settings):
     ner_entities = filter_entities(ner_entities, ner_settings)
     entities = edin_entities(text, regex_entities, ner_entities)
     return mask_pii(text, entities)
+
