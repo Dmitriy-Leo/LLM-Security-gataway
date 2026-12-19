@@ -4,7 +4,8 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Обновление">
+    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Добавил безопасность, при заблокированнам статусе запрос не уходит в запрос нейросети">
+      <change afterPath="$PROJECT_DIR$/ИНСТРУКЦИЯ ПО ЗАПУСКУ СЕРВЕРА" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/llm.py" beforeDir="false" afterPath="$PROJECT_DIR$/llm.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/router.py" beforeDir="false" afterPath="$PROJECT_DIR$/router.py" afterDir="false" />
@@ -163,7 +164,15 @@
       <option name="project" value="LOCAL" />
       <updated>1797535016642</updated>
     </task>
-    <option name="localTasksCounter" value="5" />
+    <task id="LOCAL-00005" summary="Добавил безопасность, при заблокированнам статусе запрос не уходит в запрос нейросети">
+      <option name="closed" value="true" />
+      <created>1797621150736</created>
+      <option name="number" value="00005" />
+      <option name="presentableId" value="LOCAL-00005" />
+      <option name="project" value="LOCAL" />
+      <updated>1797621150736</updated>
+    </task>
+    <option name="localTasksCounter" value="6" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -197,6 +206,7 @@
     <MESSAGE value="Создал сервер" />
     <MESSAGE value="Проверка" />
     <MESSAGE value="Обновление" />
-    <option name="LAST_COMMIT_MESSAGE" value="Обновление" />
+    <MESSAGE value="Добавил безопасность, при заблокированнам статусе запрос не уходит в запрос нейросети" />
+    <option name="LAST_COMMIT_MESSAGE" value="Добавил безопасность, при заблокированнам статусе запрос не уходит в запрос нейросети" />
   </component>
 </project>

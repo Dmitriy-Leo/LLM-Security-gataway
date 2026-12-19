@@ -29,7 +29,20 @@ async def chat(request: ChatRequest) -> ChatResponse:
         )
 
     try:
-        answer = await call_llm(request.model, request.prompt)
+        mask_res = masking(
+            request.prompt,
+            settings={},
+            patterns=PATTERNS,
+            ner_settings={},
+        )
+
+        masked_prompt = mask_res.masked_text
+        mapping = mask_res.mapping
+
+        answer = await call_llm(request.model, masked_prompt)
+
+        answer = restore_pii(answer, mapping)
+
     except LLMTimeout:
         raise HTTPException(status_code=504, detail="LLM timeout")
     except LLMUnavailable as exc:

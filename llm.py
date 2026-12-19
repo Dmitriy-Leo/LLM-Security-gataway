@@ -46,7 +46,9 @@ async def _call_openai_compatible(url: str, api_key: str, provider_model: str, p
         raise LLMUnavailable("LLM is unreachable") from exc
 
     if response.status_code >= 400:
-        raise LLMUnavailable(f"LLM returned {response.status_code}")
+        raise LLMUnavailable(
+            f"LLM returned {response.status_code}: {response.text[:300]}"
+        )
 
     data = response.json()
     try:
@@ -57,6 +59,7 @@ async def _call_openai_compatible(url: str, api_key: str, provider_model: str, p
 
 async def call_llm(model: str, prompt: str) -> str:
     api_key = os.getenv("OPENROUTER_API_KEY")
+
     if not api_key:
         raise LLMUnavailable("OPENROUTER_API_KEY is not set")
 
