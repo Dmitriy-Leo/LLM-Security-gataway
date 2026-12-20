@@ -32,4 +32,4 @@ def test_send_real_email():
     result = send_email(notification, recipient_email)
 
     # Проверяем, что отправка прошла успешно
-    assert result is True, "Не удалось отправить письмо"
+    assert result is True, "Не удалось отправить письмо :("
