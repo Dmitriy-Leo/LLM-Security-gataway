@@ -31,6 +31,10 @@ class OCRWord:
     start: int = 0
     end: int = 0
     # этот объект будет хранить распознанное слово и его расположение
+
+@dataclass
+class PDFWord(OCRWord):
+    page_index: int = 0
 @dataclass
 class ExcelWord:
     sheet_index: int
@@ -272,12 +276,17 @@ class FileParser:
         text=""
         preline=None
         for word in spis_OCRWord:
-            current_line = (
+            if isinstance(word, PDFWord):
+                page_index = word.page_index
+            else:
+                page_index = 0
+            current_line = (page_index,
                 word.page_num,
                 word.block_num,
                 word.par_num,
                 word.line_num
             )
+
             if preline is not None:
                 if current_line == preline:
                     text += " "
@@ -417,3 +426,48 @@ class FileParser:
             text+=element.text
             element.end=len(text)
         return text
+    @staticmethod
+    def read_pdf_pages(file_bytes: bytes):
+        pages=[]
+        try:
+            with pymupdf.open(stream=file_bytes, filetype="pdf") as document:
+                if (document.needs_pass):
+                    print("Требуется пароль")
+                    return None
+                for page in document:
+                    pixmap = page.get_pixmap(dpi=300)
+                    image_bytes = pixmap.tobytes("png")
+                    pages.append(image_bytes)
+                return pages
+        except pymupdf.EmptyFileError:
+            print("Файл пустой")
+        except pymupdf.FileDataError:
+            print("Файл повреждён или имеет некорректный формат")
+        return None
+
+    @staticmethod
+    def read_pdf_words(pages):
+        words=[]
+        for page_index, page in enumerate(pages):
+            raspoznan=FileParser.read_image_coord(page)
+            if raspoznan is None:
+                return None
+            for word in raspoznan:
+                pdf_word = PDFWord(
+                    text=word.text,
+                    left=word.left,
+                    top=word.top,
+                    width=word.width,
+                    height=word.height,
+                    confidence=word.confidence,
+                    page_num=word.page_num,
+                    block_num=word.block_num,
+                    par_num=word.par_num,
+                    line_num=word.line_num,
+                    page_index=page_index)
+                words.append(pdf_word)
+        return words
+
+
+
+

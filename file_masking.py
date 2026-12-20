@@ -2,6 +2,12 @@ from file_parser import FileParser
 from masking import masking
 from excel_masking import ExcelMasking
 from io import StringIO
+from pathlib import Path
+from word_masking import WordMasking
+from excel_masking import ExcelMasking
+from pdf_masking import PDFMasking
+from image_masking import Image_masking
+from pathlib import Path
 import csv
 class FileMasking:
     @staticmethod
@@ -36,3 +42,54 @@ class FileMasking:
             writer.writerows(rows)
             masked_bytes = output.getvalue().encode("utf-8")
         return masked_bytes, result
+
+    @staticmethod
+    def process_file(
+            filename,
+            file_bytes,
+            settings,
+            patterns,
+            ner_settings
+    ):
+        extension = Path(filename).suffix.lower()
+        processors = {
+            ".txt": FileMasking.process_txt,
+            ".csv": FileMasking.process_csv,
+            ".docx": WordMasking.process_word,
+            ".xlsx": ExcelMasking.process_excel,
+            ".pdf": PDFMasking.process_pdf,
+            ".png": Image_masking.process_image,
+            ".jpg": Image_masking.process_image,
+            ".jpeg": Image_masking.process_image
+        }
+        processor = processors.get(extension)
+        if processor is None:
+            print("Неподдерживаемый формат файла")
+            return None
+        result = processor(
+            file_bytes,
+            settings,
+            patterns,
+            ner_settings
+        )
+        if result is None:
+            return None
+        masked_bytes, masking_result = result
+        output_extension = extension
+
+        if extension in (".jpg", ".jpeg"):
+            output_extension = ".png"
+        output_filename = Path(filename).with_suffix(
+            output_extension
+        ).name
+        mime_types = {
+            ".txt": "text/plain",
+            ".csv": "text/csv",
+            ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ".pdf": "application/pdf",
+            ".png": "image/png"
+        }
+        mime_type = mime_types[output_extension]
+        return masked_bytes, masking_result, output_filename, mime_type
+        return result

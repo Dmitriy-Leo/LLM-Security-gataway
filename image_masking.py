@@ -1,4 +1,4 @@
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 from io import BytesIO
 from dataclasses import dataclass
 from file_parser import OCRWord
@@ -6,7 +6,7 @@ from file_parser import FileParser
 from masking import masking
 @dataclass
 class ImageObl:
-    words: list [OCRWords]
+    words: list [OCRWord]
     marker: str
     @staticmethod
     def get_obl_bounds(region):
@@ -20,6 +20,28 @@ class ImageObl:
         bounds=[x1,y1,x2,y2]
         return bounds
 class Image_masking:
+    @staticmethod
+    def get_marker_font(draw, marker, width, height):
+        padding = 2
+        font_size = height
+        while font_size > 0:
+            font = ImageFont.truetype(
+                "arial.ttf",
+                size=font_size
+            )
+            bbox = draw.textbbox(
+                (0, 0),
+                marker,
+                font=font
+            )
+            text_width = bbox[2] - bbox[0]
+            text_height = bbox[3] - bbox[1]
+            if (text_width <= width - padding * 2
+            and text_height <= height - padding * 2):
+                return font, bbox
+            else:
+                font_size -= 1
+        return None
     @staticmethod
     # на изображениях прячем ПДн под черным прямоугольником + пишем сверху маркер
     def mask_image(image_bytes: bytes, words):
@@ -38,7 +60,18 @@ class Image_masking:
             draw.rectangle(
                 (x1, y1, x2, y2),
                 fill="black")
-            draw.text((x1+2, y1+2), word.marker, fill="white")
+            font_result = Image_masking.get_marker_font(
+                draw, word.marker, x2 - x1, y2 - y1
+            )
+            if font_result is None:
+                return None
+            font, bbox = font_result
+            draw.text(
+                (x1 + 2 - bbox[0], y1 + 2 - bbox[1]),
+                word.marker,
+                font=font,
+                fill="white"
+            )
         with BytesIO() as output:
             image.save(output, format="PNG")
             return output.getvalue()
