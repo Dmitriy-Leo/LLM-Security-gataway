@@ -2,10 +2,8 @@ import re
 from functools import lru_cache
 from typing import Any,Iterable
 from database import get_security_rule,create_security_rule
-# ============================================================
-# ДОПУСТИМЫЕ ЗНАЧЕНИЯ
-# ============================================================
 
+# ДОПУСТИМЫЕ ЗНАЧЕНИЯ
 ALLOWED_CATEGORIES = [
     "PASSWORD",
     "API_SECRET",
@@ -38,21 +36,18 @@ allowed_values = {
 }
 SUPPORTED_LANGUAGES = {"ru", "en", "be", "kk", "hy", "ky"}
 
-# ============================================================
 # ПРАВИЛА ПО УМОЛЧАНИЮ
 # Используются, если правила из базы не были переданы.
-# ============================================================
-
 DEFAULT_RULES: list[dict[str, Any]] = [
     {
-        # id у правила по умолчанию не указываем:
-        # такого правила может не быть в таблице security_rules,
-        # и save_security_event() упадёт по внешнему ключу.
         "name": "Обнаружение пароля",
         # Ищем password/passwd/pwd и русские/другие распространённые подписи.
         "pattern": (
-            r"(?i)(?<!\w)(?:password|passwd|pwd|пароль|құпиясөз|"
-            r"сырсөз|құпия сөз)\s*[:=]\s*\S+"
+            r"(?i)(?<!\w)"
+            r"(?:password|passwd|pwd|пароль|құпиясөз|сырсөз|құпия сөз)"
+            r"(?:\s+\S+){0,5}?"
+            r"\s*[:=—–-]\s*"
+            r"\S+"
         ),
         "category": "PASSWORD",
         "severity": "HIGH",
@@ -62,8 +57,17 @@ DEFAULT_RULES: list[dict[str, Any]] = [
     {
         "name": "Обнаружение API-ключа",
         "pattern": (
-            r"(?i)(?<!\w)(?:api[_-]?key|api[_-]?secret|"
-            r"ключ[_ -]?api|api кілті)\s*[:=]\s*\S+"
+            r"(?i)(?<!\w)"
+            r"(?:"
+            r"api[_ -]?key|"
+            r"api[_ -]?secret|"
+            r"ключ[_ -]?api|"
+            r"api кілті|"
+            r"api[-_ ]?ключ"
+            r")"
+            r"(?:\s+\S+){0,5}?"
+            r"\s*[:=—–-]\s*"
+            r"\S+"
         ),
         "category": "API_SECRET",
         "severity": "CRITICAL",
@@ -73,8 +77,19 @@ DEFAULT_RULES: list[dict[str, Any]] = [
     {
         "name": "Обнаружение токена",
         "pattern": (
-            r"(?i)(?<!\w)(?:token|access[_-]?token|refresh[_-]?token|"
-            r"токен|қол жеткізу токені)\s*[:=]\s*\S+"
+            r"(?i)(?<!\w)"
+            r"(?:"
+            r"token|"
+            r"access[_ -]?token|"
+            r"refresh[_ -]?token|"
+            r"токен|"
+            r"қол жеткізу токені|"
+            r"токен доступа|"
+            r"токен авторизации"
+            r")"
+            r"(?:\s+\S+){0,5}?"
+            r"\s*[:=—–-]\s*"
+            r"\S+"
         ),
         "category": "API_SECRET",
         "severity": "CRITICAL",
@@ -103,30 +118,22 @@ DEFAULT_RULES: list[dict[str, Any]] = [
 def initialize_security_rules():
     """
     Добавляет стандартные правила безопасности в БД.
-
     Если правило с таким названием уже существует,
     повторно оно не добавляется и не изменяется.
     """
-
     # Получаем все правила из базы, включая выключенные.
     existing_rules = get_security_rule(enabled=None)
-
     # Запоминаем названия существующих правил.
     existing_names = {
         rule.name for rule in existing_rules
     }
-
     added_count = 0
-
     # Перебираем наши стандартные правила.
     for rule in DEFAULT_RULES:
-
         rule_name = rule["name"]
-
         # Если правило уже есть, пропускаем его.
         if rule_name in existing_names:
             continue
-
         # Подготавливаем параметры для базы данных.
         parameters = {
             "pattern": rule["pattern"],
@@ -134,7 +141,6 @@ def initialize_security_rules():
             "severity": rule["severity"],
             "action": rule["action"]
         }
-
         # Добавляем правило в таблицу SecurityRule.
         create_security_rule(
             name=rule_name,
@@ -145,19 +151,14 @@ def initialize_security_rules():
             parameters=parameters,
             enabled=True
         )
-
         existing_names.add(rule_name)
         added_count += 1
-
     print(
         f"Стандартные правила проверены. "
         f"Добавлено новых: {added_count}"
     )
 
-# ============================================================
 # МАРКЕРЫ КОНФИДЕНЦИАЛЬНОЙ И КОММЕРЧЕСКОЙ ИНФОРМАЦИИ
-# ============================================================
-
 CONFIDENTIALITY_MARKERS = {
     # Русский язык
     "ru": [
@@ -420,40 +421,32 @@ COMMERCIAL_CONTENT_MARKERS = {
     ],
 }
 
-# ============================================================
-# ПРОВЕРКА И ПРЕОБРАЗОВАНИЕ ПРАВИЛ ИЗ БАЗЫ
-# ============================================================
 
+# ПРОВЕРКА И ПРЕОБРАЗОВАНИЕ ПРАВИЛ ИЗ БАЗЫ
 def convert_db_rule(db_rule):
     """
     Преобразует объект SecurityRule из базы данных
     в обычный словарь, который понимает security.py.
-
-    В вашей базе:
+    В нашей базе:
     - name находится в отдельном поле;
     - enabled находится в отдельном поле;
     - pattern, category, severity и action находятся
       внутри словаря parameters.
     """
-
     parameters = db_rule.parameters
-
     if not isinstance(parameters, dict):
         raise ValueError("parameters правила должен быть словарём")
-
     required_fields = [
         "pattern",
         "category",
         "severity",
         "action",
     ]
-
     for field in required_fields:
         if field not in parameters:
             raise ValueError(
                 f"В правиле из базы отсутствует поле: {field}"
             )
-
     rule = {
         "id": db_rule.id,
         "name": db_rule.name,
@@ -463,28 +456,22 @@ def convert_db_rule(db_rule):
         "action": parameters["action"],
         "enabled": db_rule.enabled,
     }
-
     if not validate_rule(rule):
         raise ValueError(
             f"Правило с id={db_rule.id} содержит некорректные данные"
         )
-
     return rule
-
 
 def validate_rule(rule):
     """
     Проверяет структуру правила перед использованием.
     Некорректное регулярное выражение не допускается.
     """
-
     if not isinstance(rule, dict):
         return False
-
     if "id" in rule:
         if type(rule["id"]) is not int or rule["id"] <= 0:
             return False
-
     required_fields = [
         "name",
         "pattern",
@@ -493,14 +480,11 @@ def validate_rule(rule):
         "action",
         "enabled",
     ]
-
     for field in required_fields:
         if field not in rule:
             return False
-
     if not isinstance(rule["enabled"], bool):
         return False
-
     string_fields = [
         "name",
         "pattern",
@@ -508,53 +492,39 @@ def validate_rule(rule):
         "severity",
         "action",
     ]
-
     for field in string_fields:
         if not isinstance(rule[field], str) or not rule[field].strip():
             return False
-
     for field, allowed_list in allowed_values.items():
         if rule[field] not in allowed_list:
             return False
-
     try:
         re.compile(rule["pattern"])
     except (re.error, TypeError):
         return False
-
     return True
-
 
 @lru_cache(maxsize=512)
 def _compile_pattern(pattern: str) -> re.Pattern[str]:
     """Компилирует выражение один раз и повторно использует готовый объект."""
     return re.compile(pattern)
 
-def _normalise_languages(
-    enabled_languages: Iterable[str] | None,
-) -> set[str]:
+def _normalise_languages(enabled_languages: Iterable[str] | None,) -> set[str]:
     """
     Проверяет выбранные языки.
-
     None означает «использовать все поддерживаемые языки».
     Пустой набор означает «не проверять контекст ни на одном языке».
     """
     if enabled_languages is None:
         return set(SUPPORTED_LANGUAGES)
-
     languages = set(enabled_languages)
-
     # Неизвестный код языка — ошибка конфигурации, а не повод молча его игнорировать.
     unknown = languages - SUPPORTED_LANGUAGES
     if unknown:
         raise ValueError(f"Неподдерживаемые языки: {sorted(unknown)}")
-
     return languages
 
-# ============================================================
 # ПРОВЕРКА КОММЕРЧЕСКОГО КОНТЕКСТА
-# ============================================================
-
 def check_commercial_context(text):
     """
     Проверяет, есть ли в тексте признаки коммерческой тайны.
@@ -565,7 +535,6 @@ def check_commercial_context(text):
     Если найдены не оба признака, возвращаем ALLOW.
     Это помогает избежать лишних предупреждений на обычные вопросы о рецептах и составе продуктов.
     """
-
     # Проверяем, что получили именно текст.
     if not isinstance(text, str):
         return {
@@ -573,28 +542,22 @@ def check_commercial_context(text):
             "category": "COMMERCIAL",
             "reason": "Invalid input type",
         }
-
-    # Переводим текст в нижний регистр,
-    # чтобы не зависеть от заглавных букв.
+    # Переводим текст в нижний регистр, чтобы не зависеть от заглавных букв.
     text_lower = text.lower()
-
     # Перебираем поддерживаемые языки.
     for language in SUPPORTED_LANGUAGES:
-
         # Проверяем, есть ли признаки конфиденциальности
         # на текущем языке.
         confidentiality_found = any(
             marker in text_lower
             for marker in CONFIDENTIALITY_MARKERS[language]
         )
-
         # Проверяем, есть ли признаки коммерческой информации
         # на этом же языке.
         commercial_found = any(
             marker in text_lower
             for marker in COMMERCIAL_CONTENT_MARKERS[language]
         )
-
         # Если оба признака найдены,
         # считаем текст потенциально конфиденциальным.
         if confidentiality_found and commercial_found:
@@ -603,7 +566,6 @@ def check_commercial_context(text):
                 "category": "COMMERCIAL",
                 "reason": "Confidential commercial information detected",
             }
-
     # Если сочетание признаков не найдено,
     # не блокируем текст и не создаём предупреждение.
     return {
@@ -612,18 +574,12 @@ def check_commercial_context(text):
         "reason": None,
     }
 
-
-# ============================================================
 # ФОРМИРОВАНИЕ РЕЗУЛЬТАТА ОБНАРУЖЕНИЯ
-# ============================================================
-
 def _make_finding(rule):
     """
     Создаёт безопасную информацию об обнаруженной угрозе.
-
-    Сам найденный пароль, токен или ключ сюда не записывается.
+    Самонайденный пароль, токен или ключ сюда не записывается.
     """
-
     return {
         "rule_id": rule.get("id"),
         "rule_name": rule["name"],
@@ -632,28 +588,19 @@ def _make_finding(rule):
         "action": rule["action"],
     }
 
-
-# ============================================================
 # ОСНОВНАЯ ФУНКЦИЯ ПРОВЕРКИ
-# ============================================================
-
 def scan_text(text, direction="request", rules=None):
     """
     Проверяет текст запроса или ответа LLM.
-
     direction:
         request  - входящий запрос пользователя;
         response - ответ языковой модели.
-
     rules:
         список правил, загруженных из базы данных.
-
     Если rules=None, используются DEFAULT_RULES.
-
     Функция только проверяет текст.
     Она не изменяет его и не выполняет маскирование.
     """
-
     # Проверяем тип входных данных.
     if not isinstance(text, str):
         return {
@@ -663,7 +610,6 @@ def scan_text(text, direction="request", rules=None):
             "findings": [],
             "error": "Неверный тип входных данных",
         }
-
     # Проверяем направление проверки.
     if direction not in ALLOWED_DIRECTIONS:
         return {
@@ -673,11 +619,9 @@ def scan_text(text, direction="request", rules=None):
             "findings": [],
             "error": "Неверное направление проверки",
         }
-
     # Если правила не передали, используем стандартные.
     if rules is None:
         rules = DEFAULT_RULES
-
     if not isinstance(rules, (list, tuple)):
         return {
             "decision": "BLOCK",
@@ -686,32 +630,24 @@ def scan_text(text, direction="request", rules=None):
             "findings": [],
             "error": "Список правил имеет неверный формат",
         }
-
     findings = []
-
     # Проверяем каждое правило.
     for rule in rules:
-
         # Некорректные правила не используем.
         if not validate_rule(rule):
             continue
-
         # Выключенные правила пропускаем.
         if not rule["enabled"]:
             continue
-
         try:
             pattern = _compile_pattern(rule["pattern"])
             match = pattern.search(text)
         except (re.error, TypeError):
             continue
-
         if match:
             findings.append(_make_finding(rule))
-
     # Дополнительно проверяем коммерческий контекст.
     commercial_result = check_commercial_context(text)
-
     if commercial_result["decision"] == "BLOCK":
         findings.append({
             "rule_id": None,
@@ -720,16 +656,12 @@ def scan_text(text, direction="request", rules=None):
             "severity": "HIGH",
             "action": "BLOCK",
         })
-
     # Определяем итоговое решение.
     decision = "ALLOW"
-
     for finding in findings:
-
         if finding["action"] == "BLOCK":
             decision = "BLOCK"
             break
-
         if finding["action"] == "WARN":
             decision = "WARN"
     return {
@@ -739,11 +671,7 @@ def scan_text(text, direction="request", rules=None):
         "direction": direction
     }
 
-
-# ============================================================
 # ДОПОЛНИТЕЛЬНЫЕ ФУНКЦИИ ДЛЯ ПРОВЕРКИ
-# ============================================================
-
 def check_request_confidentiality(text, rules=None):
     """Проверяет входящий запрос пользователя."""
     return scan_text(
@@ -751,7 +679,6 @@ def check_request_confidentiality(text, rules=None):
         direction="request",
         rules=rules,
     )
-
 
 def check_response_confidentiality(text, rules=None):
     """Проверяет ответ языковой модели."""
