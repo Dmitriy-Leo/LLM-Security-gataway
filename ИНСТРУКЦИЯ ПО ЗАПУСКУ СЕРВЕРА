@@ -1,0 +1,62 @@
+Один раз при настройке проекта:
+
+Виртуальное окружение:
+
+py -3.14 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+
+Зависимости:
+pip install fastapi uvicorn httpx2 pytest anyio python-dotenv "sqlalchemy>=2,<3" natasha phonenumbers
+
+
+Файл .env в корне D:\Стажировка (У вас в вашей папке):
+OPENROUTER_API_KEY=sk-or-v1-твой_ключ(ключ у меня, и скорее всего в тг)
+
+
+Файл .gitignore в корне (чтобы ключ и БД не ушли в git):
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+gateway.db
+
+
+ЛОКАЛЬНО ПЕРЕД ТЕСТАМИ (РАЗВЕРНУТЬ СЕРВЕР И ПОДГРУЗИТЬ В НЕГО)
+
+Открой терминал в D:\Стажировка.
+
+Активируй venv:
+.\.venv\Scripts\Activate.ps1 (В начале строки появится (.venv). Если уже есть то не надо)
+
+Убедись, что VPN включён (OpenRouter из РФ без VPN может отдавать 403 Access denied by security policy).
+
+Запусти сервер:
+uvicorn main:app --reload
+Дождись Application startup complete. — это окно не закрывай.
+
+Во втором окне терминала (тоже из D:\Стажировка) проверяй запросы:
+Обычный:
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/chat -ContentType "application/json" -Body '{"user_id":"u1","model":"gpt","prompt":"say hello"}'
+Заблокированный:
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/chat -ContentType "application/json" -Body '{"user_id":"u1","model":"gpt","prompt":"password=secret123"}'
+
+
+$env:OPENROUTER_API_KEY = "..." (ЕСЛИ КЛЮЧ НЕ СЧитался или какаято ошибка 401/403)
+
+
+ЗАПУСК ТЕСТОВ
+python -m pytest -v
+
+
+
+ВОЗМОЖНЫЕ ПРОБЛЕМЫ
+ModuleNotFoundError: main → запускай из корня проекта или через python -m uvicorn main:app --reload.
+
+OPENROUTER_API_KEY is not set → проверь .env в корне и что в llm.py есть from dotenv import load_dotenv; load_dotenv() до os.getenv.
+
+LLM returned 403: Access denied by security policy → включи VPN.
+
+LLM returned 429 → лимит free-моделей (20 RPM / 50 RPD), подожди.
+
+LLM timeout → free-модель долго отвечает, подожди или подними timeout в httpx.AsyncClien

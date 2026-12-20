@@ -23,6 +23,8 @@ class ChatResponse(BaseModel):
     answer: str
     model: str
     latency_ms: float
+    security_ms: float = 0.0
+    llm_ms: float | None = None
     blocked: bool
 
     model_config = ConfigDict(extra="forbid")
