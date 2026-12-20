@@ -30,20 +30,30 @@ class RegexRule:
 segmenter = Segmenter()
 embedding = NewsEmbedding()
 ner_tagger = NewsNERTagger(embedding)
-def build_patterns(rows): #получаем строки из БД
+def build_patterns(rows):
     patterns = {}
     for row in rows:
         if row.parameters.get("type") != "masking_regex":
             continue
         category = row.parameters["category"]
+        pattern = row.parameters.get("pattern")
+        if row.enabled and not validate_pattern(pattern):
+            raise ValueError(
+                f"Некорректное регулярное выражение: {category}"
+            )
         if category not in patterns:
             patterns[category] = []
         rule = RegexRule(
-            pattern=row.parameters["pattern"],
+            pattern=pattern,
             country=row.parameters.get("country"),
             active=row.enabled
         )
         patterns[category].append(rule)
+    missing = set(PATTERNS.keys()) - set(patterns.keys())
+    if missing:
+        raise ValueError(
+            f"Отсутствуют правила маскировки: {missing}"
+        )
     return patterns
 def build_settings(rows):
     settings = {}
@@ -67,10 +77,27 @@ VALIDATION_PRIORITY = {
 PATTERNS = {
     "EMAIL": [
         RegexRule(
-            pattern=r"[a-zA-Z0-9._+-]+@([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}"
+            pattern=(
+                r"(?<![A-Za-z0-9.!#$%&'*+/=?^_`{|}~@-])"
+                r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+"
+                r"@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}"
+                r"(?![A-Za-z0-9_@-]|\.[A-Za-z0-9-])"
+            )
         )
     ],
-    "PHONE": [
+    "PHONE": [RegexRule(
+    pattern=(
+        r"(?<![\d+])"
+        r"(?:\([2-9][0-9]{2}\)|[2-9][0-9]{2})"
+        r"[ .-]*[2-9][0-9]{2}"
+        r"[ .-]*[0-9]{4}"
+        r"(?![ .-]*\d)"
+    ),
+    country="US"
+), RegexRule(
+    pattern=r"(?<![\d+])0(?:[ -]*[0-9]){10}(?![ -]*\d)",
+    country="GB"
+),
     RegexRule(
         pattern=r"(?<![\d+])\+[1-9](?:[ ()-]*[0-9]){6,14}(?![ ()-]*\d)",
         country=None
@@ -82,7 +109,7 @@ PATTERNS = {
 ],
     "INN": [
     RegexRule(
-        pattern=r"(?<!\d)[0-9](?:[ ]*[0-9]){11}(?!\d)",
+        pattern=r"(?<!\d)[0-9](?:[ ]*[0-9]){11,}(?![ ]*\d)",
         country="RU"
     ),
     RegexRule(
@@ -165,15 +192,12 @@ RegexRule(
     pattern=r"\b[0-9]{9}\b",
     country="GB"
 ),
-
     ],
-
     "BANK_CARD": [
         RegexRule(
             pattern=r"(?<!\d)[0-9](?:[ -]*[0-9]){12,18}(?!\d)"
         )
     ],
-
     "IP_ADDRESS": [
         RegexRule(
             pattern=r"(?<![\d.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?!\d|\.\d)"
@@ -232,6 +256,14 @@ RegexRule(
     ]
 }
 #регулярные выражения для поиска ПД
+def validate_pattern(pattern):
+    if isinstance(pattern, str) and pattern.strip():
+        try:
+            re.compile(pattern)
+            return True
+        except re.error:
+            return False
+    return False
 def validate_phone(phone: str, country=None):
     try:
         number = phonenumbers.parse(phone, country)
@@ -563,12 +595,20 @@ def validate_ip(ip,country=None):
             return False
     return True
 def validate_bank_context(text, start, end):
-    context = get_context(text, start, end)
-    keywords = ["счёт", "счет", "р/с", "account"]
-    for keyword in keywords:
-        if keyword in context:
-            return True
-    return False
+    left_context = text[max(0, start - 50):start]
+    pattern = (
+        r"(?i)\b(?:"
+        r"номер сч[её]та|"
+        r"банковский сч[её]т|"
+        r"расч[её]тный сч[её]т|"
+        r"сч[её]т|"
+        r"р/с|"
+        r"bank account|"
+        r"account number|"
+        r"account"
+        r")\s*[:№#=-]?\s*$"
+    )
+    return re.search(pattern, left_context) is not None
 def validate_workplace_context(text, start, end):
     context = get_context(text, start, end)
     keywords = ["работаю", "работает", "работал",
@@ -666,6 +706,29 @@ def validate_invalid_context(text, start, end, entity_type):
             if keyword in context:
                 return True
     return False
+COUNTRY_KEYWORDS = {
+    "RU": ["россия", "россии", "российский", "russia"],
+    "KZ": ["казахстан", "казахстана", "kazakhstan", "иин"],
+    "BY": ["беларусь", "беларуси", "belarus", "унп"],
+    "AM": ["армения", "армении", "armenia"],
+    "KG": ["кыргызстан", "кыргызстана", "киргизия",
+           "киргизии", "kyrgyzstan"],
+    "US": ["сша", "usa", "united states", "ssn", "itin"],
+    "GB": ["великобритания", "великобритании",
+           "англия", "англии", "uk", "utr", "nino"]
+}
+def detect_country_context(text, start, end):
+    context = get_context(text, start, end)
+    countries = set()
+    for country, keywords in COUNTRY_KEYWORDS.items():
+        for keyword in keywords:
+            pattern = r"\b" + re.escape(keyword) + r"\b"
+            if re.search(pattern, context):
+                countries.add(country)
+                break
+    if len(countries) == 1:
+        return next(iter(countries))
+    return None
 VALIDATORS = {
     "PHONE": validate_phone,
     "INN": validate_inn,
@@ -701,6 +764,11 @@ def detect_regex(text: str, patterns):
             for match in re.finditer(rule.pattern, text):
                 value = match.group()
                 validation_status = "UNKNOWN"
+                if entity_type == "BANK_ACCOUNT" and rule.country == "US":
+                    if not validate_bank_context(
+                            text, match.start(), match.end()
+                    ):
+                        continue
                 if entity_type in VALIDATORS:
                     validation_result = VALIDATORS[entity_type](value, rule.country)
                     if validation_result is True:
@@ -790,8 +858,9 @@ def find_repeat_pers(text, entities):
             )
             repeats.append(repeat)
     return repeats
-def get_entity_priority(text, entity):
+
 # возникали ситуации, когда код документа схож, но из-за отсутстивя проверки по контексту во время объединения сущностей присваивался не тот ключ. Эта ф-я помогает сделатб проверку по контексту решающей
+def get_entity_priority(text, entity):
     priority = VALIDATION_PRIORITY.get(
         entity.validation_status, 0
     )
@@ -799,11 +868,20 @@ def get_entity_priority(text, entity):
         if CONTEXT_VALIDATORS[entity.entity_type](
                 text, entity.start, entity.end
         ):
-            return 5
+            priority = 5
     if validate_invalid_context(
-            text, entity.start, entity.end, entity.entity_type
+            text, entity.start, entity.end,
+            entity.entity_type
     ):
-        return 5
+        priority = 5
+    if entity.entity_type in {
+        "INN", "SNILS", "PASSPORT", "BANK_ACCOUNT"
+    }:
+        country = detect_country_context(
+            text, entity.start, entity.end
+        )
+        if country is not None and country == entity.country:
+            priority += 10
     return priority
 def edin_entities(text, regex_entities, ner_entities):
     entities = regex_entities + ner_entities
@@ -854,10 +932,13 @@ def mask_pii(text, entities):
     masked_entities = []
     for entity in entities:
         entity_type = entity.entity_type
-        key = (
-            entity_type,
-            normalize_value(entity_type, entity.value, entity.country)
+        normalized = normalize_value(
+            entity_type, entity.value, entity.country
         )
+        if entity_type in {"INN", "SNILS", "PASSPORT", "BANK_ACCOUNT"}:
+            key = (entity_type, entity.country, normalized)
+        else:
+            key = (entity_type, normalized)
         if key in used_markers:
             marker = used_markers[key]
         else:
@@ -866,6 +947,9 @@ def mask_pii(text, entities):
             else:
                 counters[entity_type] += 1
             marker = f"[{entity_type}_{counters[entity_type]}]"
+            while marker in text:
+                counters[entity_type] += 1
+                marker = f"[{entity_type}_{counters[entity_type]}]"
             used_markers[key] = marker
             mapping[marker] = entity.value
         masked_entity = MaskEntity(
