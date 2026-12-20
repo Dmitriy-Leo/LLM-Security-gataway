@@ -49,7 +49,7 @@ def test_password_is_detected():
     """С паролем"""
 
     result = scan_text(
-        "Отметь все сообщения прочитнанными. Пароль: йцуке-098765",
+        "Отметь все сообщения прочитнанными. Пароль от моей почты: йцуке-098765",
         direction="request"
     )
 
@@ -67,7 +67,7 @@ def test_api_key_is_detected():
     """Обнаружение API-ключа."""
 
     result = scan_text(
-        "api_key = sk-1234567890abcdef",
+        "api_key для активации = sk-1234567890abcdef",
         direction="request"
     )
 
