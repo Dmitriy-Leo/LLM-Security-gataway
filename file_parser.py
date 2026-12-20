@@ -1,4 +1,5 @@
 import csv
+from dataclasses import dataclass
 from docx.opc.exceptions import PackageNotFoundError
 from docx import Document
 from docx.text.paragraph import Paragraph
@@ -15,6 +16,38 @@ import os
 import subprocess
 # доступ к файлам через оперативную память, чтобы ПДн не оставить на диске
 TESSERACT_PATH = os.getenv("TESSERACT_PATH", "tesseract")
+@dataclass
+class OCRWord:
+    page_num: int
+    block_num: int
+    par_num: int
+    line_num: int
+    text: str
+    left: int
+    top: int
+    width: int
+    height: int
+    confidence: float
+    start: int = 0
+    end: int = 0
+    # этот объект будет хранить распознанное слово и его расположение
+@dataclass
+class ExcelWord:
+    sheet_index: int
+    row: int
+    column: int
+    text: str
+    start: int = 0
+    end: int = 0
+@dataclass
+class WordEl:
+    element_index: int
+    element_type: str # абзац или ячейка табл
+    text: str
+    row: int | None = None
+    column: int | None = None
+    start: int = 0
+    end: int = 0 #начало и конец в общем тексте
 class FileParser:
     @staticmethod
     def read_txt(file_bytes: bytes):
@@ -45,12 +78,9 @@ class FileParser:
         try:
             text = ""
             document = Document(BytesIO(file_bytes))
-
             for element in document.iter_inner_content():
-
                 if isinstance(element, Paragraph):
                     text += element.text + "\n"
-
                 elif isinstance(element, Table):
                     for row in element.rows:
                         for cell in row.cells:
@@ -180,5 +210,210 @@ class FileParser:
             print("Нет доступа к запуску Tesseract")
         except UnicodeDecodeError:
             print("Ошибка декодирования текста")
-
         return None
+    @staticmethod
+    def read_image_coord(image_bytes: bytes):
+        try:
+            result = subprocess.run(
+                [
+                    TESSERACT_PATH,
+                    "stdin",
+                    "stdout",
+                    "-l",
+                    "rus+eng",
+                    "tsv"
+                ],
+                input=image_bytes,
+                capture_output=True,
+                timeout=30
+            )
+            if result.returncode != 0:
+                print("Ошибка распознавания изображения")
+                return None
+            text = result.stdout.decode("utf-8")
+            reader = csv.DictReader(
+                StringIO(text),
+                delimiter="\t",
+                quoting=csv.QUOTE_NONE
+            )
+            words = []
+            for row in reader:
+                if row["level"] != "5":
+                    continue
+                if not row["text"].strip():
+                    continue
+                word = OCRWord(
+                    page_num=int(row["page_num"]),
+                    block_num=int(row["block_num"]),
+                    par_num=int(row["par_num"]),
+                    line_num=int(row["line_num"]),
+                    text=row["text"],
+                    left=int(row["left"]),
+                    top=int(row["top"]),
+                    width=int(row["width"]),
+                    height=int(row["height"]),
+                    confidence=float(row["conf"])
+                )
+                words.append(word)
+            return words
+        except subprocess.TimeoutExpired:
+            print("Превышено время распознавания")
+        except FileNotFoundError:
+            print("Tesseract не найден")
+        except PermissionError:
+            print("Нет доступа к запуску Tesseract")
+        except UnicodeDecodeError:
+            print("Ошибка декодирования текста")
+        except (csv.Error, ValueError, KeyError, TypeError):
+            print("Ошибка обработки результатов OCR")
+        return None
+    @staticmethod
+    def build_text(spis_OCRWord):
+        text=""
+        preline=None
+        for word in spis_OCRWord:
+            current_line = (
+                word.page_num,
+                word.block_num,
+                word.par_num,
+                word.line_num
+            )
+            if preline is not None:
+                if current_line == preline:
+                    text += " "
+                else:
+                    text += "\n"
+            word.start=len(text)
+            text+=word.text
+            word.end=len(text)
+            preline=current_line
+        return text
+
+    @staticmethod
+    def find_ent_words(words, entity):
+        ent_words = []
+        for word in words:
+            if word.start < entity.end and word.end > entity.start:
+                ent_words.append(word)
+        return ent_words
+
+    @staticmethod
+    def read_excel_words(file_bytes: bytes):
+        cells = []
+        workbook = None
+        try:
+            workbook = load_workbook(
+                BytesIO(file_bytes),
+                read_only=True
+            )
+            for sheet_index, sheet in enumerate(workbook.worksheets):
+                for row_index, row in enumerate(
+                        sheet.iter_rows(), start=1
+                ):
+                    for column_index, cell in enumerate(row, start=1):
+                        if cell.value is None:
+                            continue
+                        if cell.data_type == "f":
+                            print("Формулы пока не поддерживаются")
+                            return None
+                        excel_cell = ExcelWord(
+                            sheet_index=sheet_index,
+                            row=row_index,
+                            column=column_index,
+                            text=str(cell.value)
+                        )
+                        cells.append(excel_cell)
+            return cells
+        except UnicodeDecodeError:
+            print("Ошибка декодирования")
+        except InvalidFileException:
+            print("Неподдерживаемый формат Excel")
+        except BadZipFile:
+            print("Файл повреждён или имеет некорректный формат")
+        finally:
+            if workbook is not None:
+                workbook.close()
+        return None
+    @staticmethod
+    def build_excel_text(spisExcelWords):
+        text=""
+        prev_sheet=None
+        prev_row=None
+        for cell in spisExcelWords:
+            if prev_sheet is not None:
+                if cell.sheet_index != prev_sheet:
+                    text += "\n\n"
+                elif cell.row != prev_row:
+                    text += "\n"
+                else:
+                    text += "\t"
+            cell.start=len(text)
+            text+=cell.text
+            cell.end=len(text)
+            prev_sheet=cell.sheet_index
+            prev_row=cell.row
+        return text
+    @staticmethod
+    def read_csv_words(file_bytes):
+        rows = []
+        cells = []
+        try:
+            with StringIO(file_bytes.decode("utf-8"), newline="") as file:
+                reader = csv.reader(file)
+                for row_index, row in enumerate(reader, start=1):
+                    rows.append(row)
+                    for column_index, cell in enumerate(row, start=1):
+                        if cell == "":
+                            continue
+                        excelWord = ExcelWord(0, row_index, column_index, cell)
+                        cells.append(excelWord)
+                return rows, cells
+        except UnicodeDecodeError:
+            print("Ошибка декодирования")
+        except csv.Error:
+            print("Ошибка чтения CSV")
+        return None
+
+    @staticmethod
+    def read_word_elements(file_bytes: bytes):
+        elements = []
+        try:
+            document = Document(BytesIO(file_bytes))
+            for index, element in enumerate(document.iter_inner_content()):
+                if isinstance(element, Paragraph):
+                    wordelemet = WordEl(
+                        element_index=index,
+                        element_type="PARAGRAPH",
+                       text=element.text
+                    )
+                    elements.append(wordelemet)
+                elif isinstance(element, Table):
+                    for row_index, row in enumerate(element.rows):
+                        for cell_index, cell in enumerate(row.cells):
+                            cellel = WordEl(
+                                element_index=index,
+                                element_type="CELL",
+                                text=cell.text,
+                                row=row_index,
+                                column=cell_index
+                            )
+                            elements.append(cellel)
+            return elements
+        except UnicodeDecodeError:
+            print("Ошибка декодирования")
+        except BadZipFile:
+            print("Документ повреждён или не является DOCX")
+        except PackageNotFoundError:
+            print("Документ имеет некорректный формат")
+        return None
+
+    @staticmethod
+    def build_word_text(elements):
+        text=""
+        for element in elements:
+            if text != "":
+                text += "\n"
+            element.start=len(text)
+            text+=element.text
+            element.end=len(text)
+        return text

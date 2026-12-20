@@ -17,7 +17,11 @@ class MaskingResult:
     masked_text: str # значение маскировки (обезличенная информация)
     mapping: dict[str, str] # соответствие маскировки и ПД
     masked_count: int # статистика выполненных замен для БД
-
+    masked_entities: list[MaskEntity]
+@dataclass
+class MaskEntity:
+    entity: PIIEntity
+    marker: str
 @dataclass (repr=False)
 class RegexRule:
     pattern: str
@@ -44,11 +48,10 @@ def build_patterns(rows): #получаем строки из БД
 def build_settings(rows):
     settings = {}
     for row in rows:
-        if row.category not in settings:
+        if row.country is None:
             settings[row.category] = row.enabled
         else:
-            settings[row.category] = settings[row.category] or row.enabled
-
+            settings[(row.category, row.country)] = row.enabled
     return settings
 def build_ner_settings(rows):
     ner_settings = {}
@@ -456,10 +459,7 @@ def validate_snils(snils: str, country=None):
         return True
     return None
 def validate_passport_context(text, start, end): # паспорт ищем по контексту, тк контрольной суммы/ четких правил нет
-    context_start = max(0, start - 50)
-    context_end = min(len(text), end + 50)
-    context = text[context_start:context_end]
-    context = context.lower()
+    context = get_context(text, start, end)
     keywords = ["паспорт", "серия паспорта", "номер паспорта",
     "загранпаспорт",
     "passport", "passport number", "passport no",
@@ -563,20 +563,14 @@ def validate_ip(ip,country=None):
             return False
     return True
 def validate_bank_context(text, start, end):
-    context_start = max(0, start - 50)
-    context_end = min(len(text), end + 50)
-    context = text[context_start:context_end]
-    context = context.lower()
+    context = get_context(text, start, end)
     keywords = ["счёт", "счет", "р/с", "account"]
     for keyword in keywords:
         if keyword in context:
             return True
     return False
 def validate_workplace_context(text, start, end):
-    context_start = max(0, start - 50)
-    context_end = min(len(text), end + 50)
-    context = text[context_start:context_end]
-    context = context.lower()
+    context = get_context(text, start, end)
     keywords = ["работаю", "работает", "работал",
                 "работодатель", "устроился", "устроилась",
                 "место работы", "сотрудник"]
@@ -585,10 +579,7 @@ def validate_workplace_context(text, start, end):
             return True
     return False
 def validate_birth_place(text, start, end):
-    context_start = max(0, start - 50)
-    context_end = min(len(text), end + 50)
-    context = text[context_start:context_end]
-    context = context.lower()
+    context = get_context(text, start, end)
     keywords = ["родился", "родилась",
                 "место рождения", "уроженец",
                 "уроженка", "родом из"]
@@ -604,10 +595,7 @@ def validate_birth_date(date,country=None):
     except ValueError:
         return False
 def validate_birth_date_context(text, start, end):
-    context_start = max(0, start - 50)
-    context_end = min(len(text), end + 50)
-    context = text[context_start:context_end]
-    context = context.lower()
+    context = get_context(text, start, end)
     keywords = ["дата рождения", "родился", "родилась",
                 "года рождения", "д.р.", "день рождения"]
     for keyword in keywords:
@@ -615,10 +603,7 @@ def validate_birth_date_context(text, start, end):
             return True
     return False
 def validate_address_context(text, start, end):
-    context_start = max(0, start - 50)
-    context_end = min(len(text), end + 50)
-    context = text[context_start:context_end]
-    context = context.lower()
+    context = get_context(text, start, end)
 
     keywords = ["живу", "проживаю", "проживает",
                 "место проживания", "адрес",
@@ -629,10 +614,7 @@ def validate_address_context(text, start, end):
             return True
     return False
 def validate_invalid_context(text, start, end, entity_type):
-    context_start = max(0, start - 50)
-    context_end = min(len(text), end + 50)
-    context = text[context_start:context_end]
-    context = context.lower()
+    context = get_context(text, start, end)
     keywords = {"INN":["инн", "иин", "унп", "унн",
     "идентификационный номер",
     "налоговый номер",
@@ -693,10 +675,23 @@ VALIDATORS = {
     "BIRTH_DATE": validate_birth_date,
     "BANK_ACCOUNT": validate_bank_account
 }
-CONTEXT_VALIDATORS = {
-    "PASSPORT": validate_passport_context,
-    "BIRTH_DATE": validate_birth_date_context
-}
+CONTEXT_VALIDATORS = {"PASSPORT": validate_passport_context,
+    "BIRTH_DATE": validate_birth_date_context}
+def get_context(text, start, end):
+    context_start = max(0, start - 50)
+    context_end = min(len(text), end + 50)
+    left_context = text[context_start:start]
+    right_context = text[end:context_end]
+    boundary_pattern = r"[!?;\n]|\.(?=\s+[А-ЯЁA-Z])"
+    left_boundary = 0
+    for match in re.finditer(boundary_pattern, left_context):
+        left_boundary = match.end()
+    left_context = left_context[left_boundary:]
+    match = re.search(boundary_pattern, right_context)
+    if match:
+        right_context = right_context[:match.start()]
+    context = left_context + " " + right_context
+    return context.lower()
 def detect_regex(text: str, patterns):
     entities = []
     for entity_type, rules in patterns.items():
@@ -776,6 +771,40 @@ def detect_ner(text: str):
             )
                 entities.append(entity)
     return entities
+def find_repeat_pers(text, entities):
+    repeats=[]
+    for entity in entities:
+        if entity.entity_type != "PERSON":
+            continue
+        if "\n" in entity.value or "\r" in entity.value:
+            continue
+        escaped_value = re.escape(entity.value)
+        pattern = r"(?<!\w)" + escaped_value + r"(?!\w)"
+        for match in re.finditer(pattern, text):
+            repeat = PIIEntity(
+                entity_type="PERSON",
+                value=match.group(),
+                start=match.start(),
+                end=match.end(),
+                source="NER_REPEAT"
+            )
+            repeats.append(repeat)
+    return repeats
+def get_entity_priority(text, entity):
+# возникали ситуации, когда код документа схож, но из-за отсутстивя проверки по контексту во время объединения сущностей присваивался не тот ключ. Эта ф-я помогает сделатб проверку по контексту решающей
+    priority = VALIDATION_PRIORITY.get(
+        entity.validation_status, 0
+    )
+    if entity.entity_type in CONTEXT_VALIDATORS:
+        if CONTEXT_VALIDATORS[entity.entity_type](
+                text, entity.start, entity.end
+        ):
+            return 5
+    if validate_invalid_context(
+            text, entity.start, entity.end, entity.entity_type
+    ):
+        return 5
+    return priority
 def edin_entities(text, regex_entities, ner_entities):
     entities = regex_entities + ner_entities
     entities.sort(key=lambda entity: entity.start)
@@ -799,9 +828,14 @@ def edin_entities(text, regex_entities, ner_entities):
             result.append(entity)
             continue
         if entity.end == previous.end and entity.start == previous.start:
-            if (VALIDATION_PRIORITY.get(entity.validation_status, 0) >
-                    VALIDATION_PRIORITY.get(previous.validation_status, 0)):
+            entity_priority = get_entity_priority(text, entity)
+            previous_priority = get_entity_priority(text, previous)
+            if entity_priority > previous_priority:
                 result[-1] = entity
+            elif entity_priority == previous_priority:
+                if (VALIDATION_PRIORITY.get(entity.validation_status, 0) >
+                        VALIDATION_PRIORITY.get(previous.validation_status, 0)):
+                    result[-1] = entity
             continue
         if entity.end <= previous.end:
             continue
@@ -817,6 +851,7 @@ def mask_pii(text, entities):
     mapping = {}
     masked_text = text
     masked_count = 0
+    masked_entities = []
     for entity in entities:
         entity_type = entity.entity_type
         key = (
@@ -833,7 +868,10 @@ def mask_pii(text, entities):
             marker = f"[{entity_type}_{counters[entity_type]}]"
             used_markers[key] = marker
             mapping[marker] = entity.value
-
+        masked_entity = MaskEntity(
+                entity=entity,
+                marker=marker )
+        masked_entities.append(masked_entity)
         start = entity.start + offset
         end = entity.end + offset
         masked_text = (
@@ -844,7 +882,8 @@ def mask_pii(text, entities):
     return MaskingResult(
         masked_text=masked_text,
         mapping=mapping,
-        masked_count=masked_count
+        masked_count=masked_count,
+        masked_entities=masked_entities
     )
 def restore_pii(text, mapping):
     for marker, value in mapping.items():
@@ -856,12 +895,17 @@ def filter_entities(entities, settings):
     # П умолчанию скрываем все. Настройки хранятся в словаре: тип ПДн - True/False
     result = []
     for entity in entities:
-        if settings.get(entity.entity_type, True):
+        if (settings.get(entity.entity_type, True)
+                and settings.get(
+                    (entity.entity_type, entity.country), True
+                )):
             result.append(entity)
     return result
 def masking(text, settings,patterns, ner_settings):
     regex_entities = detect_regex(text,patterns)
     ner_entities = detect_ner(text)
+    repeated_persons = find_repeat_pers(text, ner_entities)
+    ner_entities.extend(repeated_persons)
     regex_entities = filter_entities(regex_entities, settings)
     ner_entities = filter_entities(ner_entities, settings)
     ner_entities = filter_entities(ner_entities, ner_settings)
