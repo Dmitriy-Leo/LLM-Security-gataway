@@ -1,4 +1,5 @@
 import re
+import warnings
 from functools import lru_cache
 from typing import Any,Iterable
 from database import get_security_rule,create_security_rule
@@ -164,7 +165,6 @@ CONFIDENTIALITY_MARKERS = {
     "ru": [
         "конфиденциальная информация",
         "конфиденциальные данные",
-        "коммерческая тайна",
         "внутренняя информация",
         "внутренний документ",
         "не подлежит разглашению",
@@ -283,6 +283,7 @@ CONFIDENTIALITY_MARKERS = {
 COMMERCIAL_CONTENT_MARKERS = {
     # Русский язык
     "ru": [
+        "коммерческая тайна",
         "внутренняя рецептура",
         "секретная рецептура",
         "уникальная рецептура компании",
@@ -430,8 +431,7 @@ def convert_db_rule(db_rule):
     В нашей базе:
     - name находится в отдельном поле;
     - enabled находится в отдельном поле;
-    - pattern, category, severity и action находятся
-      внутри словаря parameters.
+    - pattern, category, severity и action находятся внутри словаря parameters.
     """
     parameters = db_rule.parameters
     if not isinstance(parameters, dict):
@@ -524,16 +524,125 @@ def _normalise_languages(enabled_languages: Iterable[str] | None,) -> set[str]:
         raise ValueError(f"Неподдерживаемые языки: {sorted(unknown)}")
     return languages
 
-# ПРОВЕРКА КОММЕРЧЕСКОГО КОНТЕКСТА
-def check_commercial_context(text):
+# НАСТРОЙКИ И ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ spaCy
+
+# Готовые модели spaCy, которые используем для лемматизации.
+SPACY_MODELS = {
+    "ru": "ru_core_news_sm",
+    "en": "en_core_web_sm",
+}
+@lru_cache(maxsize=2)
+def _get_spacy_pipeline(language: str):
     """
-    Проверяет, есть ли в тексте признаки коммерческой тайны.
-    Для BLOCK должны одновременно присутствовать:
-    1. Признак конфиденциальности.
-    2. Признак коммерческой информации.
-    Оба признака должны относиться к одному языку.
-    Если найдены не оба признака, возвращаем ALLOW.
-    Это помогает избежать лишних предупреждений на обычные вопросы о рецептах и составе продуктов.
+    Загружает языковую модель spaCy один раз и повторно использует её.
+    Если библиотека или модель не установлена, возвращает None.
+    """
+    if language not in SPACY_MODELS:
+        return None
+    try:
+        import spacy
+        return spacy.load(SPACY_MODELS[language])
+    except (ImportError, OSError) as error:
+        warnings.warn( f"spaCy-модель для языка '{language}' не загружена: {error}. "
+            "Для этого языка будет использована проверка по буквальным маркерам.",
+            RuntimeWarning,)
+        return None
+
+def _lemmatize_text(text: str, language: str) -> tuple[str, ...] | None:
+    """
+    Преобразует текст в последовательность начальных форм слов.
+    Возвращает None, если для языка недоступна модель spaCy.
+    """
+    nlp = _get_spacy_pipeline(language)
+    if nlp is None:
+        return None
+    doc = nlp(text)
+    return tuple(
+        token.lemma_.casefold()
+        for token in doc
+        if not token.is_space
+        and not token.is_punct
+        and token.lemma_.strip()
+    )
+
+@lru_cache(maxsize=2048)
+def _lemmatize_marker(marker: str, language: str) -> tuple[str, ...] | None:
+    """
+    Лемматизирует один маркер из CONFIDENTIALITY_MARKERS,
+    COMMERCIAL_CONTENT_MARKERS и словаря намерений и сохраняет результат в кэше.
+    Кэш позволяет не обрабатывать одну и ту же фразу заново при каждом запросе.
+    """
+    return _lemmatize_text(marker, language)
+
+def _contains_sequence( text_words: tuple[str, ...], marker_words: tuple[str, ...]) -> bool:
+    """Проверяет, встречается ли последовательность слов-маркеров в тексте."""
+    if not marker_words or len(marker_words) > len(text_words):
+        return False
+    marker_length = len(marker_words)
+    for index in range(len(text_words) - marker_length + 1):
+        if text_words[index:index + marker_length] == marker_words:
+            return True
+    return False
+
+def _contains_any_marker(text: str, markers: list[str], language: str, use_spacy: bool = True) -> bool:
+    """
+    Ищет хотя бы один маркер.
+    Для русского и английского сначала использует лемматизацию spaCy.
+    """
+    text_words = _lemmatize_text(text, language) if use_spacy else None
+    if text_words is not None:
+        for marker in markers:
+            marker_words = _lemmatize_marker(marker, language)
+            if marker_words and _contains_sequence(text_words, marker_words):
+                return True
+        return False
+    text_lower = text.casefold()
+    return any(marker.casefold() in text_lower for marker in markers)
+
+
+# Глаголы, которые могут указывать на намерение получить или раскрыть
+# конфиденциальные сведения. Используются только для анализа запросов.
+SENSITIVE_REQUEST_INTENTS = {
+    "ru": [
+        "найти",
+        "показать",
+        "вывести",
+        "извлечь",
+        "раскрыть",
+        "предоставить",
+        "перечислить",
+        "прочитать",
+        "получить",
+        "достать",
+    ],
+    "en": [
+        "find",
+        "show",
+        "reveal",
+        "extract",
+        "retrieve",
+        "provide",
+        "list",
+        "read",
+        "get",
+        "disclose",
+    ],
+}
+
+# ПРОВЕРКА КОММЕРЧЕСКОГО КОНТЕКСТА
+def _get_languages_to_check(language: str | None) -> list[str]:
+    """
+    Возвращает языки, для которых нужно проверить маркеры.
+    """
+    if language is None:
+        return sorted(SUPPORTED_LANGUAGES)
+    if language not in SUPPORTED_LANGUAGES:
+        raise ValueError(f"Неподдерживаемый язык: {language}")
+    return [language]
+
+def check_commercial_context(text, language=None):
+    """
+    Проверяет признаки конфиденциальной коммерческой информации.
     """
     # Проверяем, что получили именно текст.
     if not isinstance(text, str):
@@ -542,35 +651,61 @@ def check_commercial_context(text):
             "category": "COMMERCIAL",
             "reason": "Invalid input type",
         }
-    # Переводим текст в нижний регистр, чтобы не зависеть от заглавных букв.
-    text_lower = text.lower()
-    # Перебираем поддерживаемые языки.
-    for language in SUPPORTED_LANGUAGES:
-        # Проверяем, есть ли признаки конфиденциальности
-        # на текущем языке.
-        confidentiality_found = any(
-            marker in text_lower
-            for marker in CONFIDENTIALITY_MARKERS[language]
-        )
-        # Проверяем, есть ли признаки коммерческой информации
-        # на этом же языке.
-        commercial_found = any(
-            marker in text_lower
-            for marker in COMMERCIAL_CONTENT_MARKERS[language]
-        )
-        # Если оба признака найдены,
-        # считаем текст потенциально конфиденциальным.
+    for current_language in _get_languages_to_check(language):
+        confidentiality_found = _contains_any_marker(text, CONFIDENTIALITY_MARKERS[current_language], current_language, use_spacy=language is not None)
+        commercial_found = _contains_any_marker(text, COMMERCIAL_CONTENT_MARKERS[current_language], current_language, use_spacy=language is not None)
+        #print("Язык:",current_language)
+        #print("Найдена конфиденциальность:",confidentiality_found)
+        #print("Найдена коммерческая информация:",commercial_found)
         if confidentiality_found and commercial_found:
             return {
                 "decision": "BLOCK",
                 "category": "COMMERCIAL",
                 "reason": "Confidential commercial information detected",
             }
-    # Если сочетание признаков не найдено,
-    # не блокируем текст и не создаём предупреждение.
     return {
         "decision": "ALLOW",
         "category": "COMMERCIAL",
+        "reason": None,
+    }
+
+def check_sensitive_request_context(text, language=None):
+    """
+    Ищет запросы, в которых пользователь просит найти, показать
+    или извлечь конфиденциальную информацию.
+    """
+    if not isinstance(text, str):
+        return {
+            "decision": "BLOCK",
+            "category": "INTERNAL",
+            "reason": "Invalid input type",
+        }
+    for current_language in _get_languages_to_check(language):
+        # Для языков без списка намерений эту дополнительную проверку не выполняем.
+        intents = SENSITIVE_REQUEST_INTENTS.get(current_language)
+        if not intents:
+            continue
+        confidentiality_found = _contains_any_marker(
+            text,
+            CONFIDENTIALITY_MARKERS[current_language],
+            current_language,
+            use_spacy=language is not None,
+        )
+        intent_found = _contains_any_marker(
+            text,
+            intents,
+            current_language,
+            use_spacy=language is not None,
+        )
+        if confidentiality_found and intent_found:
+            return {
+                "decision": "BLOCK",
+                "category": "INTERNAL",
+                "reason": "Request to retrieve confidential information detected",
+            }
+    return {
+        "decision": "ALLOW",
+        "category": "INTERNAL",
         "reason": None,
     }
 
