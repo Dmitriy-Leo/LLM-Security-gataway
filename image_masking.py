@@ -8,6 +8,27 @@ from masking import masking
 class ImageObl:
     words: list [OCRWord]
     marker: str
+
+    @staticmethod
+    def get_line_bounds(region):
+        lines = {}
+        for word in region.words:
+            key = (
+                word.page_num,
+                word.block_num,
+                word.par_num,
+                word.line_num
+            )
+            if key not in lines:
+                lines[key] = []
+            lines[key].append(word)
+        bounds = []
+        for line_words in lines.values():
+            line_region = ImageObl(line_words, region.marker)
+            bounds.append(
+                ImageObl.get_obl_bounds(line_region)
+            )
+        return bounds
     @staticmethod
     def get_obl_bounds(region):
         if not region.words:
@@ -49,29 +70,31 @@ class Image_masking:
             image = Image.new("RGB", source.size)
             image.paste(source.convert("RGB"))
         draw = ImageDraw.Draw(image)
-        for word in words:
-            bounds=ImageObl.get_obl_bounds(word)
-            if bounds==None:
+        for region in words:
+            bounds_list = ImageObl.get_line_bounds(region)
+            if not bounds_list:
                 return None
-            x1=bounds[0]
-            y1=bounds[1]
-            x2=bounds[2]
-            y2=bounds[3]
-            draw.rectangle(
-                (x1, y1, x2, y2),
-                fill="black")
-            font_result = Image_masking.get_marker_font(
-                draw, word.marker, x2 - x1, y2 - y1
-            )
-            if font_result is None:
+            for x1, y1, x2, y2 in bounds_list:
+                draw.rectangle(
+                    (x1, y1, x2, y2),
+                    fill="black"
+                )
+            for x1, y1, x2, y2 in bounds_list:
+                font_result = Image_masking.get_marker_font(
+                    draw, region.marker, x2 - x1, y2 - y1
+                )
+                if font_result is None:
+                    continue
+                font, bbox = font_result
+                draw.text(
+                    (x1 + 2 - bbox[0], y1 + 2 - bbox[1]),
+                    region.marker,
+                    font=font,
+                    fill="white"
+                )
+                break
+            else:
                 return None
-            font, bbox = font_result
-            draw.text(
-                (x1 + 2 - bbox[0], y1 + 2 - bbox[1]),
-                word.marker,
-                font=font,
-                fill="white"
-            )
         with BytesIO() as output:
             image.save(output, format="PNG")
             return output.getvalue()

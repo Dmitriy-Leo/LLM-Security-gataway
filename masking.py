@@ -3,6 +3,7 @@ import re
 import phonenumbers
 from datetime import datetime
 from natasha import Segmenter, NewsEmbedding, NewsNERTagger, Doc
+from functools import lru_cache
 @dataclass (repr=False)
 class PIIEntity:
     entity_type: str # тип персональных данных: почта, фио, телефон и тд
@@ -240,6 +241,9 @@ RegexRule(
     "BIRTH_DATE": [
         RegexRule(
             pattern=r"(?<!\d)[0-9]{1,2}[./-][0-9]{1,2}[./-][0-9]{4}(?!\d)"
+        ),
+        RegexRule(
+            pattern=r"(?<!\d)[0-9]{4}-[0-9]{2}-[0-9]{2}(?!\d)"
         )
     ],
     "ADDRESS": [
@@ -492,6 +496,22 @@ def validate_snils(snils: str, country=None):
     return None
 def validate_passport_context(text, start, end): # паспорт ищем по контексту, тк контрольной суммы/ четких правил нет
     context = get_context(text, start, end)
+    left_context = get_context(
+        text, start, end, left_only=True
+    )
+    negative_keywords = [
+        "технический паспорт",
+        "паспорт изделия",
+        "паспорт оборудования",
+        "паспорт качества",
+        "паспорт продукции",
+        "technical passport",
+        "product passport",
+        "equipment passport"
+    ]
+    for word in negative_keywords:
+        if word in left_context:
+            return False
     keywords = ["паспорт", "серия паспорта", "номер паспорта",
     "загранпаспорт",
     "passport", "passport number", "passport no",
@@ -613,7 +633,9 @@ def validate_workplace_context(text, start, end):
     context = get_context(text, start, end)
     keywords = ["работаю", "работает", "работал",
                 "работодатель", "устроился", "устроилась",
-                "место работы", "сотрудник"]
+                "место работы", "сотрудник", "employer","works at",
+"works for","work at","work for",
+"employed by","place of work","employee of"]
     for keyword in keywords:
         if keyword in context:
             return True
@@ -622,22 +644,31 @@ def validate_birth_place(text, start, end):
     context = get_context(text, start, end)
     keywords = ["родился", "родилась",
                 "место рождения", "уроженец",
-                "уроженка", "родом из"]
+                "уроженка", "родом из", "born in",
+"born at", "place of birth", "birthplace", "birth place"]
     for keyword in keywords:
         if keyword in context:
             return True
     return False
 def validate_birth_date(date,country=None):
     normalized = date.replace("/", ".").replace("-", ".")
+    dateSpis=normalized.split(".")
+    if len(dateSpis) != 3:
+        return False
     try:
-        parsed_date = datetime.strptime(normalized, "%d.%m.%Y")
+        if len(dateSpis[2] )==4:
+            parsed_date = datetime.strptime(normalized, "%d.%m.%Y")
+        elif len(dateSpis[0])==4 :
+            parsed_date = datetime.strptime(normalized, "%Y.%m.%d")
+        else:
+            return False
         return parsed_date.date() <= datetime.now().date()
     except ValueError:
         return False
 def validate_birth_date_context(text, start, end):
     context = get_context(text, start, end)
     keywords = ["дата рождения", "родился", "родилась",
-                "года рождения", "д.р.", "день рождения"]
+                "года рождения", "д.р.", "день рождения", "date of birth","birth date","born on"]
     for keyword in keywords:
         if keyword in context:
             return True
@@ -647,7 +678,9 @@ def validate_address_context(text, start, end):
 
     keywords = ["живу", "проживаю", "проживает",
                 "место проживания", "адрес",
-                "прописан", "прописана", "регистрация"]
+                "прописан", "прописана", "регистрация", "address",
+"home address", "residential address", "lives in", "lives at",
+"live in", "live at", "resides in", "resides at"]
 
     for keyword in keywords:
         if keyword in context:
@@ -655,6 +688,8 @@ def validate_address_context(text, start, end):
     return False
 def validate_invalid_context(text, start, end, entity_type):
     context = get_context(text, start, end)
+    if entity_type == "BIRTH_DATE":
+        return validate_birth_date_context(text, start, end)
     keywords = {"INN":["инн", "иин", "унп", "унн",
     "идентификационный номер",
     "налоговый номер",
@@ -683,7 +718,7 @@ def validate_invalid_context(text, start, end, entity_type):
     "nino"], "BANK_CARD": ["номер карты", "банковская карта"], "PHONE": ["телефон", "номер телефона", "мобильный", "phone", "тел."],
     "IP_ADDRESS": ["ip", "ip-адрес", "айпи"],
     "BIRTH_DATE": ["дата рождения", "родился", "родилась",
-                   "года рождения", "д.р.", "день рождения"],
+                   "года рождения", "д.р.", "день рождения","date of birth","birth date","born on"],
                 "BANK_ACCOUNT": [
                     "счёт",
                     "счет",
@@ -740,7 +775,7 @@ VALIDATORS = {
 }
 CONTEXT_VALIDATORS = {"PASSPORT": validate_passport_context,
     "BIRTH_DATE": validate_birth_date_context}
-def get_context(text, start, end):
+def get_context(text, start, end, left_only=False):
     context_start = max(0, start - 50)
     context_end = min(len(text), end + 50)
     left_context = text[context_start:start]
@@ -753,6 +788,8 @@ def get_context(text, start, end):
     match = re.search(boundary_pattern, right_context)
     if match:
         right_context = right_context[:match.start()]
+    if left_only:
+        return left_context.lower()
     context = left_context + " " + right_context
     return context.lower()
 def detect_regex(text: str, patterns):
@@ -794,7 +831,11 @@ def detect_regex(text: str, patterns):
                 country=rule.country)
                 entities.append(entity)
     return entities
-def detect_ner(text: str):
+@lru_cache(maxsize=1)
+def get_english_nlp():
+    import spacy
+    return spacy.load("en_core_web_sm")
+def detect_ner(text: str, check_lines=True):
     entities = []
     doc = Doc(text)
     doc.segment(segmenter)
@@ -838,6 +879,75 @@ def detect_ner(text: str):
                 source="NER"
             )
                 entities.append(entity)
+    if check_lines:
+        if re.search(r"[A-Za-z]", text) and re.search(r"[А-Яа-яЁё]", text):
+            for match in re.finditer(r"[^\r\n]+", text):
+                line = match.group()
+                if re.search(r"[А-Яа-яЁё]", line):
+                    found = detect_ner(line, False)
+                    for entity in found:
+                        entity.start += match.start()
+                        entity.end += match.start()
+                        entities.append(entity)
+    return entities
+def get_english_field_type(text, start):
+    line_start = text.rfind("\n", 0, start) + 1
+    prefix = text[line_start:start]
+    match = re.fullmatch(
+        r"\s*(home address|residential address|address|"
+        r"place of birth|birthplace|employer|full name)"
+        r"\s*:\s*",
+        prefix,
+        flags=re.IGNORECASE
+    )
+    if match is None:
+        return None
+    fields = {
+        "home address": "ADDRESS",
+        "residential address": "ADDRESS",
+        "address": "ADDRESS",
+        "place of birth": "BIRTH_PLACE",
+        "birthplace": "BIRTH_PLACE",
+        "employer": "WORKPLACE",
+        "full name": "PERSON"
+    }
+    return fields[match.group(1).lower()]
+def detect_ner_en(text: str):
+    entities = []
+    if not re.search(r"[A-Za-z]", text):
+        return entities
+    nlp = get_english_nlp()
+    doc = nlp(text)
+    for match in doc.ents:
+        if match.label_ not in {
+            "PERSON", "ORG", "GPE", "LOC", "FAC"
+        }:
+            continue
+        start = match.start_char
+        end = match.end_char
+        if not re.search(r"[A-Za-z]", text[start:end]):
+            continue
+        entity_type = get_english_field_type(text, start)
+        if entity_type is None:
+            if match.label_ == "PERSON":
+                entity_type = "PERSON"
+            elif match.label_ == "ORG":
+                if validate_workplace_context(text, start, end):
+                    entity_type = "WORKPLACE"
+            elif match.label_ in {"GPE", "LOC", "FAC"}:
+                if validate_birth_place(text, start, end):
+                    entity_type = "BIRTH_PLACE"
+                elif validate_address_context(text, start, end):
+                    entity_type = "ADDRESS"
+        if entity_type is not None:
+            entity = PIIEntity(
+                entity_type=entity_type,
+                value=text[start:end],
+                start=start,
+                end=end,
+                source="NER_EN"
+            )
+            entities.append(entity)
     return entities
 def find_repeat_pers(text, entities):
     repeats=[]
@@ -988,6 +1098,7 @@ def filter_entities(entities, settings):
 def masking(text, settings,patterns, ner_settings):
     regex_entities = detect_regex(text,patterns)
     ner_entities = detect_ner(text)
+    ner_entities.extend(detect_ner_en(text))
     repeated_persons = find_repeat_pers(text, ner_entities)
     ner_entities.extend(repeated_persons)
     regex_entities = filter_entities(regex_entities, settings)
