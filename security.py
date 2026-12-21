@@ -3,9 +3,10 @@ import warnings
 from functools import lru_cache
 from typing import Any,Iterable
 from database import get_security_rule,create_security_rule
+from enum import StrEnum
 
 # ДОПУСТИМЫЕ ЗНАЧЕНИЯ
-ALLOWED_CATEGORIES = [
+"""ALLOWED_CATEGORIES = [
     "PASSWORD",
     "API_SECRET",
     "COMMERCIAL",
@@ -23,12 +24,31 @@ ALLOWED_ACTIONS = [
     "ALLOW",
     "WARN",
     "BLOCK",
-]
+]"""
+class Category(StrEnum):
+    PASSWORD = "PASSWORD"
+    API_SECRET = "API_SECRET"
+    COMMERCIAL = "COMMERCIAL"
+    INTERNAL = "INTERNAL"
+
+class Severity(StrEnum):
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+    CRITICAL = "CRITICAL"
+
+class Action(StrEnum):
+    ALLOW = "ALLOW"
+    WARN = "WARN"
+    BLOCK = "BLOCK"
 
 ALLOWED_DIRECTIONS = [
     "request",
     "response",
 ]
+ALLOWED_CATEGORIES = frozenset(Category)
+ALLOWED_SEVERITIES = frozenset(Severity)
+ALLOWED_ACTIONS = frozenset(Action)
 
 allowed_values = {
     "category": ALLOWED_CATEGORIES,
@@ -428,10 +448,6 @@ def convert_db_rule(db_rule):
     """
     Преобразует объект SecurityRule из базы данных
     в обычный словарь, который понимает security.py.
-    В нашей базе:
-    - name находится в отдельном поле;
-    - enabled находится в отдельном поле;
-    - pattern, category, severity и action находятся внутри словаря parameters.
     """
     parameters = db_rule.parameters
     if not isinstance(parameters, dict):
@@ -461,6 +477,17 @@ def convert_db_rule(db_rule):
             f"Правило с id={db_rule.id} содержит некорректные данные"
         )
     return rule
+
+#ЗАГРУЖАЕМ АКТИВНЫЕ ПРАВИЛА ИЗ БД
+def load_active_rules() -> list[dict]:
+    from database import get_security_rule
+    result = []
+    for db_rule in get_security_rule(enabled=True):
+        try:
+            result.append(convert_db_rule(db_rule))
+        except ValueError as error:
+            print(f"Пропущено некорректное правило id={getattr(db_rule, 'id', '?')}: {error}")
+    return result
 
 def validate_rule(rule):
     """
@@ -505,24 +532,9 @@ def validate_rule(rule):
     return True
 
 @lru_cache(maxsize=512)
-def _compile_pattern(pattern: str) -> re.Pattern[str]:
+def compile_pattern(pattern: str) -> re.Pattern[str]:
     """Компилирует выражение один раз и повторно использует готовый объект."""
     return re.compile(pattern)
-
-def _normalise_languages(enabled_languages: Iterable[str] | None,) -> set[str]:
-    """
-    Проверяет выбранные языки.
-    None означает «использовать все поддерживаемые языки».
-    Пустой набор означает «не проверять контекст ни на одном языке».
-    """
-    if enabled_languages is None:
-        return set(SUPPORTED_LANGUAGES)
-    languages = set(enabled_languages)
-    # Неизвестный код языка — ошибка конфигурации, а не повод молча его игнорировать.
-    unknown = languages - SUPPORTED_LANGUAGES
-    if unknown:
-        raise ValueError(f"Неподдерживаемые языки: {sorted(unknown)}")
-    return languages
 
 # НАСТРОЙКИ И ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ spaCy
 
@@ -532,7 +544,7 @@ SPACY_MODELS = {
     "en": "en_core_web_sm",
 }
 @lru_cache(maxsize=2)
-def _get_spacy_pipeline(language: str):
+def get_spacy_pipeline(language: str):
     """
     Загружает языковую модель spaCy один раз и повторно использует её.
     Если библиотека или модель не установлена, возвращает None.
@@ -548,12 +560,12 @@ def _get_spacy_pipeline(language: str):
             RuntimeWarning,)
         return None
 
-def _lemmatize_text(text: str, language: str) -> tuple[str, ...] | None:
+def lemmatize_text(text: str, language: str) -> tuple[str, ...] | None:
     """
     Преобразует текст в последовательность начальных форм слов.
     Возвращает None, если для языка недоступна модель spaCy.
     """
-    nlp = _get_spacy_pipeline(language)
+    nlp = get_spacy_pipeline(language)
     if nlp is None:
         return None
     doc = nlp(text)
@@ -566,15 +578,15 @@ def _lemmatize_text(text: str, language: str) -> tuple[str, ...] | None:
     )
 
 @lru_cache(maxsize=2048)
-def _lemmatize_marker(marker: str, language: str) -> tuple[str, ...] | None:
+def lemmatize_marker(marker: str, language: str) -> tuple[str, ...] | None:
     """
     Лемматизирует один маркер из CONFIDENTIALITY_MARKERS,
     COMMERCIAL_CONTENT_MARKERS и словаря намерений и сохраняет результат в кэше.
     Кэш позволяет не обрабатывать одну и ту же фразу заново при каждом запросе.
     """
-    return _lemmatize_text(marker, language)
+    return lemmatize_text(marker, language)
 
-def _contains_sequence( text_words: tuple[str, ...], marker_words: tuple[str, ...]) -> bool:
+def contains_sequence( text_words: tuple[str, ...], marker_words: tuple[str, ...]) -> bool:
     """Проверяет, встречается ли последовательность слов-маркеров в тексте."""
     if not marker_words or len(marker_words) > len(text_words):
         return False
@@ -584,16 +596,16 @@ def _contains_sequence( text_words: tuple[str, ...], marker_words: tuple[str, ..
             return True
     return False
 
-def _contains_any_marker(text: str, markers: list[str], language: str, use_spacy: bool = True) -> bool:
+def contains_any_marker(text: str, markers: list[str], language: str, use_spacy: bool = True) -> bool:
     """
     Ищет хотя бы один маркер.
     Для русского и английского сначала использует лемматизацию spaCy.
     """
-    text_words = _lemmatize_text(text, language) if use_spacy else None
+    text_words = lemmatize_text(text, language) if use_spacy else None
     if text_words is not None:
         for marker in markers:
-            marker_words = _lemmatize_marker(marker, language)
-            if marker_words and _contains_sequence(text_words, marker_words):
+            marker_words = lemmatize_marker(marker, language)
+            if marker_words and contains_sequence(text_words, marker_words):
                 return True
         return False
     text_lower = text.casefold()
@@ -630,7 +642,7 @@ SENSITIVE_REQUEST_INTENTS = {
 }
 
 # ПРОВЕРКА КОММЕРЧЕСКОГО КОНТЕКСТА
-def _get_languages_to_check(language: str | None) -> list[str]:
+def get_languages_to_check(language: str | None) -> list[str]:
     """
     Возвращает языки, для которых нужно проверить маркеры.
     """
@@ -651,9 +663,9 @@ def check_commercial_context(text, language=None):
             "category": "COMMERCIAL",
             "reason": "Invalid input type",
         }
-    for current_language in _get_languages_to_check(language):
-        confidentiality_found = _contains_any_marker(text, CONFIDENTIALITY_MARKERS[current_language], current_language, use_spacy=language is not None)
-        commercial_found = _contains_any_marker(text, COMMERCIAL_CONTENT_MARKERS[current_language], current_language, use_spacy=language is not None)
+    for current_language in get_languages_to_check(language):
+        confidentiality_found = contains_any_marker(text, CONFIDENTIALITY_MARKERS[current_language], current_language, use_spacy=language is not None)
+        commercial_found = contains_any_marker(text, COMMERCIAL_CONTENT_MARKERS[current_language], current_language, use_spacy=language is not None)
         #print("Язык:",current_language)
         #print("Найдена конфиденциальность:",confidentiality_found)
         #print("Найдена коммерческая информация:",commercial_found)
@@ -680,24 +692,24 @@ def check_sensitive_request_context(text, language=None):
             "category": "INTERNAL",
             "reason": "Invalid input type",
         }
-    for current_language in _get_languages_to_check(language):
+    for current_language in get_languages_to_check(language):
         # Для языков без списка намерений эту дополнительную проверку не выполняем.
         intents = SENSITIVE_REQUEST_INTENTS.get(current_language)
         if not intents:
             continue
-        confidentiality_found = _contains_any_marker(
+        confidentiality_found = contains_any_marker(
             text,
             CONFIDENTIALITY_MARKERS[current_language],
             current_language,
             use_spacy=language is not None,
         )
-        intent_found = _contains_any_marker(
+        intent_found = contains_any_marker(
             text,
             intents,
             current_language,
             use_spacy=language is not None,
         )
-        if confidentiality_found and intent_found:
+        if confidentiality_found or intent_found:
             return {
                 "decision": "BLOCK",
                 "category": "INTERNAL",
@@ -710,7 +722,7 @@ def check_sensitive_request_context(text, language=None):
     }
 
 # ФОРМИРОВАНИЕ РЕЗУЛЬТАТА ОБНАРУЖЕНИЯ
-def _make_finding(rule):
+def make_finding(rule):
     """
     Создаёт безопасную информацию об обнаруженной угрозе.
     Самонайденный пароль, токен или ключ сюда не записывается.
@@ -723,8 +735,20 @@ def _make_finding(rule):
         "action": rule["action"],
     }
 
+#ФОРМИРОВАНИЕ ОШИБКИ РЕЗУЛЬТАТА
+
+def error_result(message: str, direction: str) -> dict:
+    return {
+        "decision": "BLOCK",
+        "blocked": True,
+        "direction": direction,
+        "findings": [],
+        "error": message,
+    }
+
+
 # ОСНОВНАЯ ФУНКЦИЯ ПРОВЕРКИ
-def scan_text(text, direction="request", rules=None):
+def scan_text(text: str, direction: str = "request", rules: list[dict] | None = None, language: str | None = None,) -> dict:
     """
     Проверяет текст запроса или ответа LLM.
     direction:
@@ -738,52 +762,30 @@ def scan_text(text, direction="request", rules=None):
     """
     # Проверяем тип входных данных.
     if not isinstance(text, str):
-        return {
-            "decision": "BLOCK",
-            "blocked": True,
-            "direction": direction,
-            "findings": [],
-            "error": "Неверный тип входных данных",
-        }
+        return error_result("Неверный тип входных данных", direction)
     # Проверяем направление проверки.
     if direction not in ALLOWED_DIRECTIONS:
-        return {
-            "decision": "BLOCK",
-            "blocked": True,
-            "direction": direction,
-            "findings": [],
-            "error": "Неверное направление проверки",
-        }
+        return error_result("Неверное направление проверки", direction)
     # Если правила не передали, используем стандартные.
     if rules is None:
         rules = DEFAULT_RULES
     if not isinstance(rules, (list, tuple)):
-        return {
-            "decision": "BLOCK",
-            "blocked": True,
-            "direction": direction,
-            "findings": [],
-            "error": "Список правил имеет неверный формат",
-        }
+        return error_result("Список правил имеет неверный формат", direction)
     findings = []
     # Проверяем каждое правило.
     for rule in rules:
         # Некорректные правила не используем.
-        if not validate_rule(rule):
-            continue
-        # Выключенные правила пропускаем.
-        if not rule["enabled"]:
+        if not validate_rule(rule) or not rule["enabled"]:
             continue
         try:
-            pattern = _compile_pattern(rule["pattern"])
-            match = pattern.search(text)
+            match = compile_pattern(rule["pattern"]).search(text)
         except (re.error, TypeError):
             continue
         if match:
-            findings.append(_make_finding(rule))
+            findings.append(make_finding(rule))
     # Дополнительно проверяем коммерческий контекст.
     commercial_result = check_commercial_context(text)
-    if commercial_result["decision"] == "BLOCK":
+    if check_commercial_context(text, language=language)["decision"] == "BLOCK":
         findings.append({
             "rule_id": None,
             "rule_name": "commercial_context",
@@ -791,6 +793,15 @@ def scan_text(text, direction="request", rules=None):
             "severity": "HIGH",
             "action": "BLOCK",
         })
+    if direction == "request":
+        if check_sensitive_request_context(text, language=language)["decision"] == "BLOCK":
+            findings.append({
+                "rule_id": None,
+                "rule_name": "sensitive_request_intent",
+                "category": "INTERNAL",
+                "severity": "HIGH",
+                "action": "BLOCK",
+            })
     # Определяем итоговое решение.
     decision = "ALLOW"
     for finding in findings:
