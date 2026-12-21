@@ -1,7 +1,7 @@
 import pytest
 
 from alerts import create_alert
-#пупупу
+
 def test_create_alert():
     """Проверяем формирование события безопасности."""
 
