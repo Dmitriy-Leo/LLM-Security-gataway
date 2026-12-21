@@ -2,9 +2,7 @@ from file_parser import FileParser
 from masking import masking
 from excel_masking import ExcelMasking
 from io import StringIO
-from pathlib import Path
 from word_masking import WordMasking
-from excel_masking import ExcelMasking
 from pdf_masking import PDFMasking
 from image_masking import Image_masking
 from pathlib import Path

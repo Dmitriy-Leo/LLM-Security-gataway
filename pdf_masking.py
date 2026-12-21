@@ -10,8 +10,7 @@ class PDFMasking:
         if pages is None:
             return None
         words = FileParser.read_pdf_words(pages)
-
-        if words is None:
+        if not words:
             return None
         text = FileParser.build_text(words)
 
