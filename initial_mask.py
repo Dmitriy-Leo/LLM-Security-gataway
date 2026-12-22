@@ -1,5 +1,5 @@
 from masking import PATTERNS
-from database import create_security_rule, create_masking_setting
+from database import create_security_rule, create_masking_setting, init_db
 def init_masking_rules():
     for category, rules in PATTERNS.items():
         for i in range(len(rules)):
@@ -26,5 +26,6 @@ def init_masking_settings():
     for category in categories:
         create_masking_setting(category, enabled=True)
 if __name__ == "__main__":
+    init_db()
     init_masking_rules()
     init_masking_settings()
