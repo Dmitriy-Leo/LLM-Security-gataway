@@ -47,6 +47,7 @@ async def _process_chat(
             blocked=True,
         )
     #dвалидация извлечение текста + оптяь проверка до маскироваки
+
     file_text: str | None = None
     if filename is not None and file_bytes is not None:
         extension = Path(filename).suffix.lower()
@@ -61,29 +62,31 @@ async def _process_chat(
                 status_code=413,
                 detail="File too large",
             )
-    sec_start = perf_counter()
-    file_text = FileParser.parse(filename, file_bytes)
-    security_ms += (perf_counter() - sec_start) * 1000
 
-    if file_text is None:
-        raise HTTPException(
-            status_code=422,
-            detail="File cannot be parsed",
-        )
+        sec_start = perf_counter()
+        file_text = FileParser.parse(filename, file_bytes)
+        security_ms += (perf_counter() - sec_start) * 1000
 
-    sec_start = perf_counter()
-    scan_file = scan_text(file_text, direction="request")
-    security_ms += (perf_counter() - sec_start) * 1000
-    if scan_file.get("blocked"):
-        latency_ms = (perf_counter() - total_start) * 1000
-        return ChatResponse(
-            answer="Содержимое файла заблокировано системой безопасности",
-            model=model,
-            latency_ms=latency_ms,
-            security_ms=security_ms,
-            llm_ms=None,
-            blocked=True,
-        )
+        if file_text is None:
+            raise HTTPException(
+                status_code=422,
+                detail="File cannot be parsed",
+            )
+
+        sec_start = perf_counter()
+        scan_file = scan_text(file_text, direction="request")
+        security_ms += (perf_counter() - sec_start) * 1000
+
+        if scan_file.get("blocked"):
+            latency_ms = (perf_counter() - total_start) * 1000
+            return ChatResponse(
+                answer="Содержимое файла заблокировано системой безопасности",
+                model=model,
+                latency_ms=latency_ms,
+                security_ms=security_ms,
+                llm_ms=None,
+                blocked=True,
+            )
     #Маскировка
     sec_start = perf_counter()
     if file_text is not None:
