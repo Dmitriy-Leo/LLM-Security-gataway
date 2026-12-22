@@ -7,14 +7,17 @@ from schemas import ChatRequest, ChatResponse
 from llm import call_llm, LLMTimeout, LLMUnavailable, LLMConfigError
 from security import scan_text
 from masking import masking, restore_pii, PATTERNS
-from file_parser import FileParser
 from file_masking import FileMasking, FileMaskingError
+
 api_router = APIRouter()
-MAX_FILE_SIZE = 10 * 1024 * 1024
+
+MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
+
 SUPPORTED_EXTENSIONS = {
     ".txt", ".csv", ".docx", ".xlsx", ".pdf",
     ".png", ".jpg", ".jpeg",
 }
+
 
 @api_router.get("/health")
 async def health_check():
@@ -31,7 +34,7 @@ async def _process_chat(
     total_start = perf_counter()
     security_ms = 0.0
 
-    #проверка до маскирования
+    # 1. Проверка prompt до маскировки
     sec_start = perf_counter()
     scan_req = scan_text(prompt, direction="request")
     security_ms += (perf_counter() - sec_start) * 1000
@@ -46,9 +49,10 @@ async def _process_chat(
             llm_ms=None,
             blocked=True,
         )
-    #dвалидация извлечение текста + оптяь проверка до маскироваки
 
+    # 2. Файл: валидация, извлечение текста, проверка до маскировки
     file_text: str | None = None
+    elements = None
     if filename is not None and file_bytes is not None:
         extension = Path(filename).suffix.lower()
         if extension not in SUPPORTED_EXTENSIONS:
@@ -64,7 +68,12 @@ async def _process_chat(
             )
 
         sec_start = perf_counter()
-        file_text = FileParser.parse(filename, file_bytes)
+        try:
+            file_text, elements = FileMasking.prepare_file(
+                filename, file_bytes
+            )
+        except FileMaskingError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         security_ms += (perf_counter() - sec_start) * 1000
 
         if file_text is None:
@@ -87,14 +96,12 @@ async def _process_chat(
                 llm_ms=None,
                 blocked=True,
             )
-    #Маскировка
+
+    # 3. Маскировка (единый контекст якорей)
     sec_start = perf_counter()
-    if file_text is not None:
-        combined_raw = (
-                "Запрос пользователя:\n"
-                + prompt
-                + "\n\nСодержимое файла:\n"
-                + file_text
+    if file_text is not None and elements is not None:
+        combined_raw, file_offset = FileMasking.combine_text(
+            prompt, file_text
         )
         mask_res = masking(
             combined_raw,
@@ -102,7 +109,21 @@ async def _process_chat(
             patterns=PATTERNS,
             ner_settings={},
         )
+        prompt_entities, file_entities = FileMasking.split_entities(
+            mask_res.masked_entities,
+            len(prompt),
+            file_offset,
+        )
         combined_masked_text = mask_res.masked_text
+        try:
+            masked_bytes = FileMasking.create_file(
+                filename,
+                file_text,
+                elements,
+                file_entities,
+            )
+        except FileMaskingError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     else:
         mask_res = masking(
             prompt,
@@ -111,10 +132,11 @@ async def _process_chat(
             ner_settings={},
         )
         combined_masked_text = mask_res.masked_text
+        masked_bytes = None
     mapping = mask_res.mapping
     security_ms += (perf_counter() - sec_start) * 1000
 
-    #Проверка замаскированного запроса
+    # 4. Проверка итогового (замаскированного) запроса
     sec_start = perf_counter()
     scan_combined = scan_text(combined_masked_text, direction="request")
     security_ms += (perf_counter() - sec_start) * 1000
@@ -130,7 +152,7 @@ async def _process_chat(
             blocked=True,
         )
 
-    #вызываем LLM
+    # 5. Вызов LLM
     llm_start = perf_counter()
     try:
         answer = await call_llm(model, combined_masked_text)
@@ -142,7 +164,7 @@ async def _process_chat(
         raise HTTPException(status_code=502, detail=str(exc))
     llm_ms = (perf_counter() - llm_start) * 1000
 
-    #Проверка ответа LLM до востановления
+    # 6. Проверка ответа LLM до восстановления
     sec_start = perf_counter()
     try:
         scan_resp = scan_text(answer, direction="response")
@@ -154,7 +176,7 @@ async def _process_chat(
     if blocked:
         answer = "Ответ заблокирован системой безопасности"
     else:
-        #Восстановление ПД в ответе
+        # 7. Восстановление ПД в ответе
         sec_start = perf_counter()
         answer = restore_pii(answer, mapping)
         security_ms += (perf_counter() - sec_start) * 1000
@@ -170,6 +192,7 @@ async def _process_chat(
         blocked=blocked,
     )
 
+
 @api_router.post("/v1/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest) -> ChatResponse:
     return await _process_chat(
@@ -177,6 +200,8 @@ async def chat(request: ChatRequest) -> ChatResponse:
         model=request.model,
         prompt=request.prompt,
     )
+
+
 @api_router.post("/v1/chat/file", response_model=ChatResponse)
 async def chat_with_file(
     user_id: str = Form(...),

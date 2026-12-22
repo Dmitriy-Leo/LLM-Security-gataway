@@ -8,7 +8,7 @@ from database import init_db
 from security import initialize_security_rules
 from initial_mask import init_masking_rules, init_masking_settings
 
-from contextlib import asynccontextmanager #добавила импорт, без него тесты не работают
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
@@ -19,6 +19,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -26,4 +27,5 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 app.include_router(router.api_router)
