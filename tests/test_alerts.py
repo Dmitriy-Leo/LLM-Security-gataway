@@ -1,10 +1,9 @@
 import pytest
-
 from alerts import create_alert
+import asyncio
 
 def test_create_alert():
     """Проверяем формирование события безопасности."""
-
     # Имитируем результат, который мог бы вернуть security.py.
     scan_result = {
         "decision": "BLOCK",
@@ -20,16 +19,12 @@ def test_create_alert():
             }
         ]
     }
-
     # Создаём событие.
     alerts = create_alert(scan_result, request_id=125, user_id="u1")
-
     # Проверяем, что событие создано.
     assert len(alerts) == 1
-
     # Получаем первое событие.
     alert = alerts[0]
-
     # Проверяем данные, которые пойдут в базу.
     assert alert["request_id"] == 125
     assert alert["user_id"] == "u1"
@@ -40,19 +35,21 @@ def test_create_alert():
     assert "created_at" in alert
 
 def test_create_alert_with_empty_findings():
-    """Если угроз нет, события создаваться не должны."""
+    scan_result = {"decision": "ALLOW", "blocked": False,
+                   "direction": "request", "findings": []}
+    assert create_alert(scan_result, request_id=1, user_id="u1") == []
 
+def test_create_alert_rejects_empty_user_id():
     scan_result = {
-        "decision": "ALLOW",
-        "blocked": False,
-        "direction": "request",
-        "findings": []
+        "decision": "BLOCK", "blocked": True, "direction": "request",
+        "findings": [{
+            "rule_id": 1, "rule_name": "Password detection",
+            "category": "PASSWORD", "severity": "HIGH", "action": "BLOCK",
+        }]
     }
-
     assert create_alert(scan_result, request_id=1, user_id="") is None
 
 
-import asyncio
 
 def test_dispatch_email_accepts_list_not_str():
     """Регрессия: раньше передавали строку — молча возвращалось {sent:0, failed:0}."""

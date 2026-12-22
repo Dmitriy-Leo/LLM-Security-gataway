@@ -4,12 +4,12 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Доработка security: проверка на контекст">
+    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Доработка security и alerts :(">
+      <change afterPath="$PROJECT_DIR$/tests/test_url.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/alerts.py" beforeDir="false" afterPath="$PROJECT_DIR$/alerts.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/security.py" beforeDir="false" afterPath="$PROJECT_DIR$/security.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/tests/test_alerts.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_alerts.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tests/test_email.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_email.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/tests/test_security.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_security.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
@@ -64,6 +64,7 @@
     "Python tests.pytest in test_email.py (1).executor": "Run",
     "Python tests.pytest in test_email.py.executor": "Run",
     "Python tests.pytest in test_security.py.executor": "Run",
+    "Python tests.pytest in test_url.py.executor": "Run",
     "Python.alerts.executor": "Run",
     "Python.database.executor": "Run",
     "Python.security.executor": "Run",
@@ -255,7 +256,31 @@
       <option name="project" value="LOCAL" />
       <updated>1797869092761</updated>
     </task>
-    <option name="localTasksCounter" value="10" />
+    <task id="LOCAL-00010" summary="Доработка security и alerts :(">
+      <option name="closed" value="true" />
+      <created>1797886399726</created>
+      <option name="number" value="00010" />
+      <option name="presentableId" value="LOCAL-00010" />
+      <option name="project" value="LOCAL" />
+      <updated>1797886399726</updated>
+    </task>
+    <task id="LOCAL-00011" summary="Доработка security и alerts :(">
+      <option name="closed" value="true" />
+      <created>1797886528205</created>
+      <option name="number" value="00011" />
+      <option name="presentableId" value="LOCAL-00011" />
+      <option name="project" value="LOCAL" />
+      <updated>1797886528205</updated>
+    </task>
+    <task id="LOCAL-00012" summary="Доработка security и alerts :(">
+      <option name="closed" value="true" />
+      <created>1797886605335</created>
+      <option name="number" value="00012" />
+      <option name="presentableId" value="LOCAL-00012" />
+      <option name="project" value="LOCAL" />
+      <updated>1797886605335</updated>
+    </task>
+    <option name="localTasksCounter" value="13" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -281,6 +306,7 @@
     <MESSAGE value="Доработка security: обновила паттерны для пароля, ключа и токена." />
     <MESSAGE value="Доработка alerts: добавила уведомления на почту" />
     <MESSAGE value="Доработка security: проверка на контекст" />
-    <option name="LAST_COMMIT_MESSAGE" value="Доработка security: проверка на контекст" />
+    <MESSAGE value="Доработка security и alerts :(" />
+    <option name="LAST_COMMIT_MESSAGE" value="Доработка security и alerts :(" />
   </component>
 </project>

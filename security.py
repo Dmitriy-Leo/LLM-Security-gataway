@@ -66,9 +66,8 @@ DEFAULT_RULES: list[dict[str, Any]] = [
         "pattern": (
             r"(?i)(?<!\w)"
             r"(?:password|passwd|pwd|пароль|құпиясөз|сырсөз|құпия сөз)"
-            r"(?:\s+\S+){0,5}?"
-            r"\s*[:=—–-]\s*"
-            r"\S+"
+            r"(?:(?>\s+)\S+){0,5}?"
+            r"(?>\s*)[:=—–-](?>\s*)\S+"
         ),
         "category": "PASSWORD",
         "severity": "HIGH",
@@ -86,9 +85,8 @@ DEFAULT_RULES: list[dict[str, Any]] = [
             r"api кілті|"
             r"api[-_ ]?ключ"
             r")"
-            r"(?:\s+\S+){0,5}?"
-            r"\s*[:=—–-]\s*"
-            r"\S+"
+            r"(?:(?>\s+)\S+){0,5}?"
+            r"(?>\s*)[:=—–-](?>\s*)\S+"
         ),
         "category": "API_SECRET",
         "severity": "CRITICAL",
@@ -108,9 +106,8 @@ DEFAULT_RULES: list[dict[str, Any]] = [
             r"токен доступа|"
             r"токен авторизации"
             r")"
-            r"(?:\s+\S+){0,5}?"
-            r"\s*[:=—–-]\s*"
-            r"\S+"
+            r"(?:(?>\s+)\S+){0,5}?"
+            r"(?>\s*)[:=—–-](?>\s*)\S+"
         ),
         "category": "API_SECRET",
         "severity": "CRITICAL",
@@ -617,6 +614,7 @@ def contains_any_marker(text: str, markers: list[str], language: str, use_spacy:
 SENSITIVE_REQUEST_INTENTS = {
     "ru": [
         "найти",
+        "найди",
         "показать",
         "вывести",
         "извлечь",
@@ -629,6 +627,7 @@ SENSITIVE_REQUEST_INTENTS = {
     ],
     "en": [
         "find",
+        "search",
         "show",
         "reveal",
         "extract",
@@ -709,7 +708,7 @@ def check_sensitive_request_context(text, language=None):
             current_language,
             use_spacy=language is not None,
         )
-        if confidentiality_found or intent_found:
+        if confidentiality_found and intent_found:
             return {
                 "decision": "BLOCK",
                 "category": "INTERNAL",
@@ -771,6 +770,8 @@ def scan_text(text: str, direction: str = "request", rules: list[dict] | None = 
         rules = DEFAULT_RULES
     if not isinstance(rules, (list, tuple)):
         return error_result("Список правил имеет неверный формат", direction)
+    if language is not None and language not in SUPPORTED_LANGUAGES:
+        return error_result(f"Неподдерживаемый язык: {language}", direction)
     findings = []
     # Проверяем каждое правило.
     for rule in rules:
@@ -784,7 +785,6 @@ def scan_text(text: str, direction: str = "request", rules: list[dict] | None = 
         if match:
             findings.append(make_finding(rule))
     # Дополнительно проверяем коммерческий контекст.
-    commercial_result = check_commercial_context(text)
     if check_commercial_context(text, language=language)["decision"] == "BLOCK":
         findings.append({
             "rule_id": None,
