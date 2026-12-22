@@ -3,7 +3,7 @@ from uuid import uuid4
 from dotenv import load_dotenv
 load_dotenv()
 # to_thread позволяет выполнить синхронную функцию в отдельном потоке,
-# чтобы не блокировать event loop FastAPI.
+# чтобы не блокировать event loop FastAPI
 
 import httpx
 import smtplib
