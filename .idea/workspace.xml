@@ -4,10 +4,12 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Исправление недочетов">
+    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="разделение обработки файла и текста">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/main.py" beforeDir="false" afterPath="$PROJECT_DIR$/main.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tests/test_security.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_security.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/excel_masking.py" beforeDir="false" afterPath="$PROJECT_DIR$/excel_masking.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/file_masking.py" beforeDir="false" afterPath="$PROJECT_DIR$/file_masking.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/file_parser.py" beforeDir="false" afterPath="$PROJECT_DIR$/file_parser.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/word_masking.py" beforeDir="false" afterPath="$PROJECT_DIR$/word_masking.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -61,9 +63,10 @@
     "Python tests.pytest in test_email.py (1).executor": "Run",
     "Python tests.pytest in test_email.py.executor": "Run",
     "Python tests.pytest in test_security.py.executor": "Run",
-    "Python tests.pytest in test_url.py.executor": "Run",
     "Python.alerts.executor": "Run",
     "Python.database.executor": "Run",
+    "Python.file_masking.executor": "Run",
+    "Python.file_parser.executor": "Run",
     "Python.security.executor": "Run",
     "Python.test_email.executor": "Run",
     "Python.test_email2.executor": "Run",
@@ -105,6 +108,7 @@
       <option name="IS_MODULE_SDK" value="false" />
       <option name="ADD_CONTENT_ROOTS" value="true" />
       <option name="ADD_SOURCE_ROOTS" value="true" />
+      <option name="DEBUG_JUST_MY_CODE" value="true" />
       <option name="RUN_TOOL" value="" />
       <option name="SCRIPT_NAME" value="$PROJECT_DIR$/tests/test_email.py" />
       <option name="PARAMETERS" value="" />
@@ -129,6 +133,7 @@
       <option name="IS_MODULE_SDK" value="true" />
       <option name="ADD_CONTENT_ROOTS" value="true" />
       <option name="ADD_SOURCE_ROOTS" value="true" />
+      <option name="DEBUG_JUST_MY_CODE" value="true" />
       <option name="RUN_TOOL" value="" />
       <option name="_new_keywords" value="&quot;&quot;" />
       <option name="_new_parameters" value="&quot;&quot;" />
@@ -151,6 +156,7 @@
       <option name="IS_MODULE_SDK" value="true" />
       <option name="ADD_CONTENT_ROOTS" value="true" />
       <option name="ADD_SOURCE_ROOTS" value="true" />
+      <option name="DEBUG_JUST_MY_CODE" value="true" />
       <option name="RUN_TOOL" value="" />
       <option name="_new_keywords" value="&quot;&quot;" />
       <option name="_new_parameters" value="&quot;&quot;" />
@@ -282,31 +288,15 @@
       <option name="project" value="LOCAL" />
       <updated>1797949055312</updated>
     </task>
-    <task id="LOCAL-00013" summary="Исправление недочетов">
+    <task id="LOCAL-00013" summary="разделение обработки файла и текста">
       <option name="closed" value="true" />
-      <created>1797952636458</created>
+      <created>1797967589621</created>
       <option name="number" value="00013" />
       <option name="presentableId" value="LOCAL-00013" />
       <option name="project" value="LOCAL" />
-      <updated>1797952636458</updated>
+      <updated>1797967589621</updated>
     </task>
-    <task id="LOCAL-00014" summary="Исправление недочетов">
-      <option name="closed" value="true" />
-      <created>1797952681827</created>
-      <option name="number" value="00014" />
-      <option name="presentableId" value="LOCAL-00014" />
-      <option name="project" value="LOCAL" />
-      <updated>1797952681827</updated>
-    </task>
-    <task id="LOCAL-00015" summary="Исправление недочетов">
-      <option name="closed" value="true" />
-      <created>1797958128840</created>
-      <option name="number" value="00015" />
-      <option name="presentableId" value="LOCAL-00015" />
-      <option name="project" value="LOCAL" />
-      <updated>1797958128840</updated>
-    </task>
-    <option name="localTasksCounter" value="16" />
+    <option name="localTasksCounter" value="14" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -334,8 +324,8 @@
     <MESSAGE value="Доработка security: проверка на контекст" />
     <MESSAGE value="Обновил мейн и schemas под текущие настройки проекта" />
     <MESSAGE value="Работа со скрытой информацией" />
-    <MESSAGE value="Исправление недочетов" />
-    <option name="LAST_COMMIT_MESSAGE" value="Исправление недочетов" />
+    <MESSAGE value="разделение обработки файла и текста" />
+    <option name="LAST_COMMIT_MESSAGE" value="разделение обработки файла и текста" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>

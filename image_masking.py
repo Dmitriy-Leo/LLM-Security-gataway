@@ -98,23 +98,39 @@ class Image_masking:
         with BytesIO() as output:
             image.save(output, format="PNG")
             return output.getvalue()
+
+    @staticmethod
+    def get_regions(words, masked_entities):
+        regions = []
+        for ent in masked_entities:
+            found_words = FileParser.find_ent_words(
+                words, ent.entity
+            )
+            if not found_words:
+                return None
+            region = ImageObl(found_words, ent.marker)
+            regions.append(region)
+        return regions
+
     @staticmethod
     def process_image(image_bytes, settings, patterns, ner_settings):
-        words=FileParser.read_image_coord(image_bytes)
+        words = FileParser.read_image_coord(image_bytes)
         if not words:
             return None
-        text=FileParser.build_text(words)
-        if(text is None):
+        text = FileParser.build_text(words)
+        if text is None:
             return None
         result = masking(text, settings, patterns, ner_settings)
-        regions=[]
-        for ent in result.masked_entities:
-            spis=FileParser.find_ent_words(words, ent.entity)
-            if not spis:
-                return None
-            imObl = ImageObl(spis, ent.marker)
-            regions.append(imObl)
-        mask=Image_masking.mask_image(image_bytes, regions)
+        regions = Image_masking.get_regions(
+            words,
+            result.masked_entities
+        )
+        if regions is None:
+            return None
+        mask = Image_masking.mask_image(
+            image_bytes,
+            regions
+        )
         if mask is None:
             return None
         return mask, result

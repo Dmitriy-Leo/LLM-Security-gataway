@@ -24,7 +24,7 @@ class WordMasking:
         masked_word = WordMasking.create_word(elements)
         return masked_word, result
     @staticmethod
-    def create_word(elements):
+    def create_word(elements,masked_images=None):
         document = Document()
         tables = {}
         for element in elements:
@@ -44,6 +44,9 @@ class WordMasking:
                     )
                 table = tables[element.element_index]
                 table.cell(element.row, element.column).text = element.text
+        if masked_images:
+            for image_bytes in masked_images.values():
+                document.add_picture(BytesIO(image_bytes))
         with BytesIO() as output:
             document.save(output)
             return output.getvalue()
