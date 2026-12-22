@@ -8,6 +8,7 @@ from database import init_db
 from security import initialize_security_rules
 from initial_mask import init_masking_rules, init_masking_settings
 
+from contextlib import asynccontextmanager #добавила импорт, без него тесты не работают
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
