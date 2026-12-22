@@ -7,6 +7,9 @@ from pdf_masking import PDFMasking
 from image_masking import Image_masking
 from pathlib import Path
 import csv
+
+class FileMaskingError(Exception):
+    pass
 class FileMasking:
     @staticmethod
     def process_txt(file_bytes, settings, patterns, ner_settings):
@@ -62,16 +65,18 @@ class FileMasking:
         }
         processor = processors.get(extension)
         if processor is None:
-            print("Неподдерживаемый формат файла")
-            return None
-        result = processor(
-            file_bytes,
-            settings,
-            patterns,
-            ner_settings
-        )
+            raise FileMaskingError("Неподдерживаемый формат файла")
+        try:
+            result = processor(
+                file_bytes,
+                settings,
+                patterns,
+                ner_settings
+            )
+        except Exception as e:
+            raise FileMaskingError("Ошибка обработки файла") from e
         if result is None:
-            return None
+            raise FileMaskingError("Обработка завершилась неудачно")
         masked_bytes, masking_result = result
         output_extension = extension
 
