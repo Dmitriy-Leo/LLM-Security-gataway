@@ -4,13 +4,10 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Доработка security и alerts :(">
-      <change afterPath="$PROJECT_DIR$/tests/test_url.py" afterDir="false" />
+    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Доработка security">
+      <change afterPath="$PROJECT_DIR$/.env.example" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/alerts.py" beforeDir="false" afterPath="$PROJECT_DIR$/alerts.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/security.py" beforeDir="false" afterPath="$PROJECT_DIR$/security.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tests/test_alerts.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_alerts.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tests/test_security.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_security.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -53,47 +50,48 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent"><![CDATA[{
-  "keyToString": {
-    "ModuleVcsDetector.initialDetectionPerformed": "true",
-    "Python tests.Python tests for alerts.executor": "Run",
-    "Python tests.Python tests for tests.test_Chat.test_chat_success.executor": "Run",
-    "Python tests.pytest for tests.test_email.test_send_real_email.executor": "Run",
-    "Python tests.pytest in C:/Users/Алина/PycharmProjects/LLM-Security-gataway/tests/test_email.py.executor": "Run",
-    "Python tests.pytest in test_alerts.py.executor": "Run",
-    "Python tests.pytest in test_email.py (1).executor": "Run",
-    "Python tests.pytest in test_email.py.executor": "Run",
-    "Python tests.pytest in test_security.py.executor": "Run",
-    "Python tests.pytest in test_url.py.executor": "Run",
-    "Python.alerts.executor": "Run",
-    "Python.database.executor": "Run",
-    "Python.security.executor": "Run",
-    "Python.test_email.executor": "Run",
-    "Python.test_email2.executor": "Run",
-    "RunOnceActivity.ShowReadmeOnStart": "true",
-    "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
-    "RunOnceActivity.git.unshallow": "true",
-    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
-    "codeWithMe.voiceChat.enabledByDefault": "false",
-    "git-widget-placeholder": "develop",
-    "node.js.detected.package.eslint": "true",
-    "node.js.detected.package.jshint": "true",
-    "node.js.detected.package.tslint": "true",
-    "node.js.selected.package.eslint": "(autodetect)",
-    "node.js.selected.package.jshint": "",
-    "node.js.selected.package.tslint": "(autodetect)",
-    "nodejs_package_manager_path": "npm",
-    "python.packages.toolwindow.project.migrated.to.right.top.v2": "true",
-    "settings.editor.selected.configurable": "Errors"
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
+    &quot;Python tests.Python tests for alerts.executor&quot;: &quot;Run&quot;,
+    &quot;Python tests.Python tests for tests.test_Chat.test_chat_success.executor&quot;: &quot;Run&quot;,
+    &quot;Python tests.pytest for tests.test_email.test_send_real_email.executor&quot;: &quot;Run&quot;,
+    &quot;Python tests.pytest in C:/Users/Алина/PycharmProjects/LLM-Security-gataway/tests/test_email.py.executor&quot;: &quot;Run&quot;,
+    &quot;Python tests.pytest in test_alerts.py.executor&quot;: &quot;Run&quot;,
+    &quot;Python tests.pytest in test_email.py (1).executor&quot;: &quot;Run&quot;,
+    &quot;Python tests.pytest in test_email.py.executor&quot;: &quot;Run&quot;,
+    &quot;Python tests.pytest in test_security.py.executor&quot;: &quot;Run&quot;,
+    &quot;Python tests.pytest in test_url.py.executor&quot;: &quot;Run&quot;,
+    &quot;Python.alerts.executor&quot;: &quot;Run&quot;,
+    &quot;Python.database.executor&quot;: &quot;Run&quot;,
+    &quot;Python.security.executor&quot;: &quot;Run&quot;,
+    &quot;Python.test_email.executor&quot;: &quot;Run&quot;,
+    &quot;Python.test_email2.executor&quot;: &quot;Run&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,
+    &quot;codeWithMe.voiceChat.enabledByDefault&quot;: &quot;false&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;develop&quot;,
+    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.jshint&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
+    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
+    &quot;node.js.selected.package.jshint&quot;: &quot;&quot;,
+    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
+    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
+    &quot;python.packages.toolwindow.project.migrated.to.right.top.v2&quot;: &quot;true&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;Errors&quot;
   }
-}]]></component>
-  <component name="RunManager">
+}</component>
+  <component name="RunManager" selected="Python.test_email">
     <configuration name="test_email" type="PythonConfigurationType" factoryName="Python">
       <module name="Стажировка" />
       <option name="ENV_FILES" value="" />
       <option name="INTERPRETER_OPTIONS" value="" />
       <option name="PARENT_ENVS" value="true" />
       <envs>
+        <env name="PYTHONUNBUFFERED" value="1" />
         <env name="EMAIL_ADDRESS" value="llmsecuritygateway@gmail.com" />
         <env name="EMAIL_PASSWORD" value="eodnlmfqukhcxkks" />
       </envs>
@@ -280,7 +278,31 @@
       <option name="project" value="LOCAL" />
       <updated>1797886605335</updated>
     </task>
-    <option name="localTasksCounter" value="13" />
+    <task id="LOCAL-00013" summary="Доработка security и alerts :((">
+      <option name="closed" value="true" />
+      <created>1797930605166</created>
+      <option name="number" value="00013" />
+      <option name="presentableId" value="LOCAL-00013" />
+      <option name="project" value="LOCAL" />
+      <updated>1797930605166</updated>
+    </task>
+    <task id="LOCAL-00014" summary="Доработка security и alerts :((">
+      <option name="closed" value="true" />
+      <created>1797930657416</created>
+      <option name="number" value="00014" />
+      <option name="presentableId" value="LOCAL-00014" />
+      <option name="project" value="LOCAL" />
+      <updated>1797930657416</updated>
+    </task>
+    <task id="LOCAL-00015" summary="Доработка security">
+      <option name="closed" value="true" />
+      <created>1797938609585</created>
+      <option name="number" value="00015" />
+      <option name="presentableId" value="LOCAL-00015" />
+      <option name="project" value="LOCAL" />
+      <updated>1797938609585</updated>
+    </task>
+    <option name="localTasksCounter" value="16" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -307,6 +329,8 @@
     <MESSAGE value="Доработка alerts: добавила уведомления на почту" />
     <MESSAGE value="Доработка security: проверка на контекст" />
     <MESSAGE value="Доработка security и alerts :(" />
-    <option name="LAST_COMMIT_MESSAGE" value="Доработка security и alerts :(" />
+    <MESSAGE value="Доработка security и alerts :((" />
+    <MESSAGE value="Доработка security" />
+    <option name="LAST_COMMIT_MESSAGE" value="Доработка security" />
   </component>
 </project>

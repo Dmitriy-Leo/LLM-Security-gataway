@@ -1,9 +1,10 @@
 from datetime import datetime, timezone
 from uuid import uuid4
-
+from dotenv import load_dotenv
+load_dotenv()
 # to_thread позволяет выполнить синхронную функцию в отдельном потоке,
 # чтобы не блокировать event loop FastAPI.
-from asyncio import to_thread
+
 import httpx
 import smtplib
 from email.message import EmailMessage
@@ -11,7 +12,7 @@ import os
 from typing import Iterable
 
 import asyncio
-
+from asyncio import to_thread
 from database import save_security_event
 from security import ALLOWED_DIRECTIONS, ALLOWED_SEVERITIES
 
