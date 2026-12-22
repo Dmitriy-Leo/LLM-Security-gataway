@@ -1,4 +1,24 @@
 import streamlit as st
+from database import init_db, get_models, get_users, DB_PATH, get_requests, get_security_events, get_security_rule
+import pandas as pd
+import plotly.express as px
+from database import (
+    get_masking_settings,
+    update_masking_setting,
+    update_masking_category,
+    get_security_rule,
+    update_security_rule,
+    get_models,
+    update_model_status
+)
+
+from stats import (
+    get_system_stats,
+    get_stats_by_user,
+    get_model_distribution,
+    get_request_by_date
+)
+
 
 st.set_page_config(
     page_title="VEIL",
@@ -7,16 +27,27 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
+init_db()
+
 st.sidebar.title("VEIL")
 st.sidebar.caption("Protect the data. Preserve the meaning.")
+if DB_PATH.name == "gateway_demo.db":
+    st.sidebar.warning("Демонстрационный режим")
+page = st.sidebar.radio(
+    "Навигация",
+    ["Главная", "Чат", "Статистика", "Безопасность"],
+    key="page"
+)
 
-page = st.sidebar.radio( "Навигация",
-        ["Главная","Чат", "Статистика", "Безопасность"], key ="page")
+
 def open_chat():
     st.session_state["page"] = "Чат"
+
+
 def show_home():
     st.title("VEIL")
     st.caption("Безопасное взаимодействие с искусственным интеллектом")
+
     col1, col2, col3 = st.columns(3)
     st.divider()
 
@@ -34,13 +65,17 @@ def show_home():
         with st.container(border=True, height=180):
             st.markdown(":material/monitoring: Аналитика")
             st.write("Мониторинг активности и событий безопасности.")
+
     st.button(
         "Начать диалог",
-        type = "primary",
-        on_click = open_chat
+        type="primary",
+        on_click=open_chat
     )
+
+
 def clear_chat():
     st.session_state["messages"] = []
+
 
 def show_chat():
     if "messages" not in st.session_state:
@@ -62,10 +97,26 @@ def show_chat():
     with col2:
         st.markdown("**Настройки**")
 
+        models = get_models(
+            provider="openrouter",
+            enabled=True
+        )
+
+        model_names = []
+
+        for model in models:
+            if model.name in ("gpt", "llama"):
+                model_names.append(model.name)
+
+
         selected_model = st.selectbox(
             "Языковая модель",
-            ["Модель 1", "Модель 2"]
+            model_names,
+            disabled=not model_names
         )
+
+        if not model_names:
+            st.warning("Нет доступных языковых моделей")
 
         st.button(
             "Новый диалог",
@@ -80,7 +131,8 @@ def show_chat():
         file_type=[
             "pdf", "docx", "xlsx", "csv",
             "txt", "png", "jpg", "jpeg"
-        ]
+        ],
+        disabled=selected_model is None
     )
 
     # Обработка сообщения
@@ -110,18 +162,697 @@ def show_chat():
             "content": "Запрос получен"
         })
 
+def show_metrics(stats):
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric("Всего запросов", stats["total_requests"])
+    col2.metric("Разрешено", stats["allowed_requests"])
+    col3.metric("Заблокировано", stats["blocked_requests"])
+
+    col4, col5, col6 = st.columns(3)
+
+    latency = stats["average_latency_ms"]
+
+    col4.metric(
+        "Средняя задержка",
+        f"{latency:.2f} мс" if latency is not None else "—"
+    )
+
+    col5.metric(
+        "События безопасности",
+        stats["security_events"]
+    )
+
+    col6.metric(
+        "Маскирования",
+        stats["masked_events"]
+    )
+
+
+def show_charts(stats, user_id=None, key_prefix="system"):
+
+    st.subheader("Активность запросов")
+
+    dates = get_request_by_date(user_id=user_id)
+
+    if dates:
+        df = pd.DataFrame(
+            dates,
+            columns=["Дата", "Запросы"]
+        )
+
+        df["Дата"] = pd.to_datetime(df["Дата"])
+
+        fig = px.line(
+            df,
+            x="Дата",
+            y="Запросы",
+            markers=True,
+            color_discrete_sequence=["#8B5CF6"]
+        )
+
+        st.plotly_chart(
+            fig,
+            width="stretch",
+            key=f"{key_prefix}_activity"
+        )
+
+    else:
+        st.info("Нет данных об активности")
+
+    col1, col2 = st.columns(2)
+
+    # Распределение запросов по статусам
+    with col1:
+        st.subheader("Статусы запросов")
+
+        if stats["total_requests"] > 0:
+
+            df = pd.DataFrame({
+                "Статус": [
+                    "Разрешено",
+                    "Заблокировано",
+                    "Ошибки"
+                ],
+                "Количество": [
+                    stats["allowed_requests"],
+                    stats["blocked_requests"],
+                    stats["error_requests"]
+                ]
+            })
+
+            fig = px.pie(
+                df,
+                names="Статус",
+                values="Количество",
+                hole=0.45,
+                color="Статус",
+                color_discrete_map={
+                    "Разрешено": "#22C55E",
+                    "Заблокировано": "#EF4444",
+                    "Ошибки": "#F59E0B"
+                }
+            )
+
+            st.plotly_chart(
+                fig,
+                width="stretch",
+                key=f"{key_prefix}_statuses"
+            )
+
+        else:
+            st.info("Нет данных о запросах")
+
+    # Распределение запросов по моделям
+    with col2:
+        st.subheader("Использование моделей")
+
+        models = get_model_distribution(
+            user_id=user_id
+        )
+
+        if models:
+            df = pd.DataFrame(
+                models,
+                columns=[
+                    "ID",
+                    "Модель",
+                    "Провайдер",
+                    "Запросы"
+                ]
+            )
+
+            fig = px.bar(
+                df,
+                x="Модель",
+                y="Запросы",
+                hover_data=["Провайдер"],
+                color_discrete_sequence=["#8B5CF6"]
+            )
+
+            st.plotly_chart(
+                fig,
+                width="stretch",
+                key=f"{key_prefix}_models"
+            )
+
+        else:
+            st.info("Нет данных об использовании моделей")
+
+
 def show_statistics():
     st.title("Статистика")
+    tab1, tab2 = st.tabs([
+        "Общая статистика",
+        "По пользователям"
+    ])
+    with tab1:
+        stats = get_system_stats()
+        show_metrics(stats)
+        st.divider()
+        col1, col2, col3 = st.columns(3)
+        col1.metric("Пользователи", stats["total_users"])
+        col2.metric("Активные модели", stats["enabled_models"])
+        col3.metric("Активные правила", stats["enabled_rules"])
+        st.divider()
+        show_charts(stats, key_prefix="system")
+
+    with tab2:
+        users = get_users()
+        user_names = {}
+        for user in users:
+            user_names[user.id] = (
+                f"{user.username} ({user.id})"
+            )
+
+        def format_user(user_id):
+            return user_names[user_id]
+
+        selected_user = st.selectbox(
+            "Выберите пользователя",
+            list(user_names.keys()),
+            format_func=format_user,
+            disabled=not users
+        )
+        if selected_user is not None:
+            stats = get_stats_by_user(selected_user)
+            show_metrics(stats)
+            st.divider()
+            show_charts(
+                stats,
+                user_id=selected_user,
+                key_prefix="user"
+            )
+        else:
+            st.info("В базе данных нет пользователей")
+
+
+
+def show_request_history():
+    st.subheader("История запросов")
+
+    users = get_users()
+    models = get_models(enabled=None)
+
+    user_names = {}
+    model_names = {}
+
+    for user in users:
+        user_names[user.id] = user.username
+
+    for model in models:
+        model_names[model.id] = model.name
+
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+        selected_user = st.selectbox(
+            "Пользователь",
+            [None] + list(user_names.keys()),
+            format_func=lambda value: user_names.get(
+                value, "Все пользователи"
+            ),
+            key="history_user"
+        )
+
+    with col2:
+        selected_model = st.selectbox(
+            "Языковая модель",
+            [None] + list(model_names.keys()),
+            format_func=lambda value: model_names.get(
+                value, "Все модели"
+            ),
+            key="history_model"
+        )
+
+    with col3:
+        selected_status = st.selectbox(
+            "Статус",
+            [None, "allowed", "blocked", "error"],
+            format_func=lambda value: {
+                None: "Все статусы",
+                "allowed": "Разрешён",
+                "blocked": "Заблокирован",
+                "error": "Ошибка"
+            }[value],
+            key="history_status"
+        )
+
+    requests = get_requests(
+        user_id=selected_user,
+        model_id=selected_model,
+        status=selected_status
+    )
+
+    st.caption(f"Найдено запросов: {len(requests)}")
+
+    if not requests:
+        st.info("Запросы не найдены")
+        return
+
+    rows = []
+
+    for request in requests:
+        rows.append({
+            "ID": request.id,
+            "Пользователь": user_names.get(request.user_id),
+            "Модель": model_names.get(request.model_id),
+            "Статус": request.status,
+            "Задержка, мс": round(request.latency_ms, 2),
+            "Проверка, мс": round(request.security_ms, 2),
+            "Время LLM, мс": request.llm_ms,
+            "Файл": request.has_file,
+            "Дата": request.created_at
+        })
+
+    df = pd.DataFrame(rows)
+
+    st.dataframe(
+        df,
+        width="stretch",
+        hide_index=True
+    )
+
+def show_security_events():
+    st.subheader("События безопасности")
+
+    events = get_security_events()
+    rules = get_security_rule(enabled=None)
+
+    event_types = []
+    rule_names = {}
+
+    for event in events:
+        if event.event_type not in event_types:
+            event_types.append(event.event_type)
+
+    for rule in rules:
+        rule_names[rule.id] = rule.name
+
+    action_names = {
+        None: "Все действия",
+        "blocked": "Блокировка",
+        "masked": "Маскирование",
+        "detected": "Обнаружение"
+    }
+
+    stage_names = {
+        None: "Все этапы",
+        "request": "Запрос",
+        "response": "Ответ"
+    }
+
+    def format_event_type(value):
+        if value is None:
+            return "Все события"
+        return value
+
+    def format_action(value):
+        return action_names[value]
+
+    def format_stage(value):
+        return stage_names[value]
+
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+        selected_type = st.selectbox(
+            "Тип события",
+            [None] + sorted(event_types),
+            format_func=format_event_type,
+            key="event_type"
+        )
+
+    with col2:
+        selected_action = st.selectbox(
+            "Действие",
+            list(action_names.keys()),
+            format_func=format_action,
+            key="event_action"
+        )
+
+    with col3:
+        selected_stage = st.selectbox(
+            "Этап проверки",
+            list(stage_names.keys()),
+            format_func=format_stage,
+            key="event_stage"
+        )
+
+    events = get_security_events(
+        event_type=selected_type,
+        action=selected_action,
+        stage=selected_stage
+    )
+
+    st.caption(f"Найдено событий: {len(events)}")
+
+    if not events:
+        st.info("События безопасности не найдены")
+        return
+
+    rows = []
+
+    for event in events:
+        rows.append({
+            "ID": event.id,
+            "ID запроса": event.request_id,
+            "Правило": rule_names.get(event.rule_id, "—"),
+            "Тип события": event.event_type,
+            "Действие": action_names[event.action],
+            "Этап": stage_names[event.stage],
+            "Дата": event.created_at
+        })
+
+    df = pd.DataFrame(rows)
+
+    st.dataframe(
+        df,
+        width="stretch",
+        hide_index=True
+    )
+
+
+
+def show_security_rules():
+    st.subheader("Правила безопасности")
+
+    all_rules = get_security_rule(enabled=None)
+    rules = []
+
+    for rule in all_rules:
+        if rule.parameters.get("type") != "masking_regex":
+            rules.append(rule)
+
+    demo_mode = DB_PATH.name == "gateway_demo.db"
+
+    if not rules:
+        st.info("Правила безопасности отсутствуют")
+        return
+
+    if not demo_mode:
+        st.info("Правила доступны только для просмотра")
+
+    for rule in rules:
+        with st.container(border=True):
+            col1, col2 = st.columns([3, 1])
+
+            with col1:
+                st.markdown(f"**{rule.name}**")
+                st.caption(rule.description)
+
+            with col2:
+                if rule.enabled:
+                    button_label = "Включено"
+                    button_type = "primary"
+                    button_icon = ":material/check_circle:"
+                else:
+                    button_label = "Отключено"
+                    button_type = "secondary"
+                    button_icon = ":material/block:"
+
+                if st.button(
+                    button_label,
+                    type=button_type,
+                    icon=button_icon,
+                    width=140,
+                    key=f"security_rule_{rule.id}",
+                    disabled=not demo_mode,
+                    help="Нажмите, чтобы изменить состояние правила"
+                ):
+                    try:
+                        if update_security_rule(
+                            rule_id=rule.id,
+                            enabled=not rule.enabled
+                        ):
+                            st.rerun()
+                        else:
+                            st.error("Не удалось изменить правило")
+
+                    except ValueError as error:
+                        st.error(str(error))
+
+
+def show_masking_settings():
+    st.subheader("Маскирование ПДн")
+
+    settings = get_masking_settings()
+    demo_mode = DB_PATH.name == "gateway_demo.db"
+
+    if not settings:
+        st.info("Настройки маскирования отсутствуют")
+        return
+
+    if not demo_mode:
+        st.info("Настройки доступны только для просмотра")
+
+    categories = {}
+
+    for setting in settings:
+        if setting.category not in categories:
+            categories[setting.category] = []
+
+        categories[setting.category].append(setting)
+
+    for category, category_settings in categories.items():
+
+        total = len(category_settings)
+        enabled_count = 0
+
+        for setting in category_settings:
+            if setting.enabled:
+                enabled_count += 1
+
+        if enabled_count == total:
+            status = ":green[Включено]"
+
+        elif enabled_count == 0:
+            status = ":red[Отключено]"
+
+        else:
+            status = ":orange[Частично включено]"
+
+        open_key = f"masking_open_{category}"
+
+        if open_key not in st.session_state:
+            st.session_state[open_key] = False
+
+        with st.container(border=True):
+
+            if st.session_state[open_key]:
+                arrow = ":material/expand_more:"
+            else:
+                arrow = ":material/chevron_right:"
+
+            if st.button(
+                    f"{category} — {enabled_count}/{total}",
+                    icon=arrow,
+                    width="stretch",
+                    key=f"masking_header_{category}"
+            ):
+                st.session_state[open_key] = not st.session_state[open_key]
+                st.rerun()
+
+            if not st.session_state[open_key]:
+                continue
+
+            st.markdown(status)
+
+            col1, col2 = st.columns(2)
+
+            with col1:
+                if st.button(
+                    "Включить все",
+                    type="primary",
+                    width=140,
+                    key=f"enable_category_{category}",
+                    disabled=not demo_mode or enabled_count == total
+                ):
+                    try:
+                        if update_masking_category(category, True):
+                            st.rerun()
+                        else:
+                            st.error("Не удалось изменить категорию")
+
+                    except ValueError as error:
+                        st.error(str(error))
+
+            with col2:
+                if st.button(
+                    "Отключить все",
+                    type="secondary",
+                    width=140,
+                    key=f"disable_category_{category}",
+                    disabled=not demo_mode or enabled_count == 0
+                ):
+                    try:
+                        if update_masking_category(category, False):
+                            st.rerun()
+                        else:
+                            st.error("Не удалось изменить категорию")
+
+                    except ValueError as error:
+                        st.error(str(error))
+
+            st.divider()
+
+            for setting in category_settings:
+
+                if setting.country is None:
+                    country = "Без привязки к стране"
+                else:
+                    country = setting.country
+
+                col1, col2 = st.columns([3, 1])
+
+                with col1:
+                    st.write(country)
+                    st.caption(f"Метод: {setting.method}")
+
+                with col2:
+                    if setting.enabled:
+                        button_label = "Включено"
+                        button_type = "primary"
+                        button_icon = ":material/check_circle:"
+                    else:
+                        button_label = "Отключено"
+                        button_type = "secondary"
+                        button_icon = ":material/block:"
+
+                    if st.button(
+                        button_label,
+                        type=button_type,
+                        icon=button_icon,
+                        width=140,
+                        key=f"masking_setting_{setting.id}",
+                        disabled=not demo_mode
+                    ):
+                        try:
+                            if update_masking_setting(
+                                setting_id=setting.id,
+                                enabled=not setting.enabled
+                            ):
+                                st.rerun()
+                            else:
+                                st.error("Не удалось изменить настройку")
+
+                        except ValueError as error:
+                            st.error(str(error))
+
+
+def show_model_settings():
+    st.subheader("Языковые модели")
+
+    models = get_models(enabled=None)
+    demo_mode = DB_PATH.name == "gateway_demo.db"
+
+    total_models = len(models)
+    enabled_models = 0
+
+    for model in models:
+        if model.enabled:
+            enabled_models += 1
+
+    disabled_models = total_models - enabled_models
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric("Всего моделей", total_models)
+    col2.metric("Доступно", enabled_models)
+    col3.metric("Отключено", disabled_models)
+
+    st.divider()
+
+    if not models:
+        st.info("Языковые модели отсутствуют")
+        return
+
+    if not demo_mode:
+        st.info("Настройки доступны только для просмотра")
+
+    for model in models:
+        with st.container(border=True):
+            col1, col2 = st.columns([4, 1])
+
+            with col1:
+                st.markdown(
+                    f":material/smart_toy: **{model.name.upper()}**"
+                )
+
+                st.caption(f"Поставщик: {model.provider}")
+
+                if model.enabled:
+                    st.markdown(":green[Доступна пользователям]")
+                else:
+                    st.markdown(":red[Недоступна пользователям]")
+
+            with col2:
+                if model.enabled:
+                    button_label = "Включено"
+                    button_type = "primary"
+                    button_icon = ":material/check_circle:"
+                else:
+                    button_label = "Отключено"
+                    button_type = "secondary"
+                    button_icon = ":material/block:"
+
+                if st.button(
+                    button_label,
+                    type=button_type,
+                    icon=button_icon,
+                    width=140,
+                    key=f"model_status_{model.id}",
+                    disabled=not demo_mode
+                ):
+                    try:
+                        if update_model_status(
+                            model_id=model.id,
+                            enabled=not model.enabled
+                        ):
+                            st.rerun()
+                        else:
+                            st.error("Не удалось изменить состояние модели")
+
+                    except ValueError as error:
+                        st.error(str(error))
+
 
 def show_security():
     st.title("Безопасность")
 
+    tab1, tab2, tab3, tab4 = st.tabs([
+        "История запросов",
+        "События безопасности",
+        "Политики безопасности",
+        "Модели"
+    ])
+
+    with tab1:
+        show_request_history()
+
+    with tab2:
+        show_security_events()
+
+    with tab3:
+        col1, col2 = st.columns(2)
+
+        with col1:
+            show_security_rules()
+
+        with col2:
+            show_masking_settings()
+
+    with tab4:
+        show_model_settings()
 
 if page == "Главная":
     show_home()
+
 elif page == "Чат":
     show_chat()
+
 elif page == "Статистика":
     show_statistics()
+
 elif page == "Безопасность":
     show_security()
