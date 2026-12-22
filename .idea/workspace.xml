@@ -4,7 +4,8 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Работа со скрытой информацией">
+    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="feat(router): switch to FileMasking prepare/combine/split/create contract">
+      <change afterPath="$PROJECT_DIR$/tests/conftest.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/main.py" beforeDir="false" afterPath="$PROJECT_DIR$/main.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/router.py" beforeDir="false" afterPath="$PROJECT_DIR$/router.py" afterDir="false" />
@@ -285,7 +286,15 @@
       <option name="project" value="LOCAL" />
       <updated>1797949055312</updated>
     </task>
-    <option name="localTasksCounter" value="13" />
+    <task id="LOCAL-00013" summary="feat(router): switch to FileMasking prepare/combine/split/create contract">
+      <option name="closed" value="true" />
+      <created>1797982241495</created>
+      <option name="number" value="00013" />
+      <option name="presentableId" value="LOCAL-00013" />
+      <option name="project" value="LOCAL" />
+      <updated>1797982241495</updated>
+    </task>
+    <option name="localTasksCounter" value="14" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -313,7 +322,8 @@
     <MESSAGE value="Доработка security: проверка на контекст" />
     <MESSAGE value="Обновил мейн и schemas под текущие настройки проекта" />
     <MESSAGE value="Работа со скрытой информацией" />
-    <option name="LAST_COMMIT_MESSAGE" value="Работа со скрытой информацией" />
+    <MESSAGE value="feat(router): switch to FileMasking prepare/combine/split/create contract" />
+    <option name="LAST_COMMIT_MESSAGE" value="feat(router): switch to FileMasking prepare/combine/split/create contract" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>

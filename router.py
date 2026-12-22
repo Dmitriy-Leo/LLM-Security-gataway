@@ -1,3 +1,4 @@
+import logging
 from time import perf_counter
 from pathlib import Path
 
@@ -8,6 +9,15 @@ from llm import call_llm, LLMTimeout, LLMUnavailable, LLMConfigError
 from security import scan_text
 from masking import masking, restore_pii, PATTERNS
 from file_masking import FileMasking, FileMaskingError
+from database import (
+    create_user,
+    get_models,
+    save_request,
+    save_security_event,
+)
+from alerts import create_alert, save_alerts_to_database
+
+logger = logging.getLogger(__name__)
 
 api_router = APIRouter()
 
@@ -24,6 +34,61 @@ async def health_check():
     return {"status": "ok"}
 
 
+def _db_save_events(scan_result: dict | None, request_id: int, user_id: str) -> None:
+    """Сохранить события безопасности по результату scan_text (без уведомлений)."""
+    if not scan_result or request_id is None:
+        return
+    try:
+        events = create_alert(scan_result, request_id, user_id)
+        if events:
+            save_alerts_to_database(events)
+    except Exception:
+        logger.exception("Не удалось сохранить события безопасности")
+
+
+def _db_save_request(
+    user_id: str,
+    model_id: int | None,
+    status: str,
+    latency_ms: float,
+    security_ms: float,
+    llm_ms: float | None,
+    has_file: bool,
+) -> int | None:
+    """Сохранить запрос в БД. Возвращает request_id или None при ошибке."""
+    if model_id is None:
+        return None
+    try:
+        return save_request(
+            user_id=user_id,
+            model_id=model_id,
+            status=status,
+            latency_ms=latency_ms,
+            security_ms=security_ms,
+            llm_ms=llm_ms,
+            has_file=has_file,
+        )
+    except Exception:
+        logger.exception("Не удалось сохранить запрос в БД")
+        return None
+
+
+def _db_save_masking_event(request_id: int | None, masked_count: int) -> None:
+    """Сохранить событие маскирования, если что-то было замаскировано."""
+    if request_id is None or masked_count <= 0:
+        return
+    try:
+        save_security_event(
+            request_id=request_id,
+            event_type="MASKING",
+            action="masked",
+            stage="request",
+            rule_id=None,
+        )
+    except Exception:
+        logger.exception("Не удалось сохранить событие маскирования")
+
+
 async def _process_chat(
     user_id: str,
     model: str,
@@ -33,6 +98,17 @@ async def _process_chat(
 ) -> ChatResponse:
     total_start = perf_counter()
     security_ms = 0.0
+    has_file = filename is not None and file_bytes is not None
+
+    # 0. Подготовка БД: пользователь и модель
+    model_id: int | None = None
+    try:
+        create_user(user_id, username=user_id)
+        models = get_models(name=model, enabled=True)
+        if models:
+            model_id = models[0].id
+    except Exception:
+        logger.exception("Не удалось подготовить пользователя/модель в БД")
 
     # 1. Проверка prompt до маскировки
     sec_start = perf_counter()
@@ -41,6 +117,11 @@ async def _process_chat(
 
     if scan_req.get("blocked"):
         latency_ms = (perf_counter() - total_start) * 1000
+        request_id = _db_save_request(
+            user_id, model_id, "blocked",
+            latency_ms, security_ms, None, has_file,
+        )
+        _db_save_events(scan_req, request_id, user_id)
         return ChatResponse(
             answer="Запрос заблокирован системой безопасности",
             model=model,
@@ -53,7 +134,7 @@ async def _process_chat(
     # 2. Файл: валидация, извлечение текста, проверка до маскировки
     file_text: str | None = None
     elements = None
-    if filename is not None and file_bytes is not None:
+    if has_file:
         extension = Path(filename).suffix.lower()
         if extension not in SUPPORTED_EXTENSIONS:
             raise HTTPException(
@@ -88,6 +169,11 @@ async def _process_chat(
 
         if scan_file.get("blocked"):
             latency_ms = (perf_counter() - total_start) * 1000
+            request_id = _db_save_request(
+                user_id, model_id, "blocked",
+                latency_ms, security_ms, None, has_file,
+            )
+            _db_save_events(scan_file, request_id, user_id)
             return ChatResponse(
                 answer="Содержимое файла заблокировано системой безопасности",
                 model=model,
@@ -99,7 +185,7 @@ async def _process_chat(
 
     # 3. Маскировка (единый контекст якорей)
     sec_start = perf_counter()
-    if file_text is not None and elements is not None:
+    if file_text is not None:
         combined_raw, file_offset = FileMasking.combine_text(
             prompt, file_text
         )
@@ -134,6 +220,7 @@ async def _process_chat(
         combined_masked_text = mask_res.masked_text
         masked_bytes = None
     mapping = mask_res.mapping
+    masked_count = mask_res.masked_count
     security_ms += (perf_counter() - sec_start) * 1000
 
     # 4. Проверка итогового (замаскированного) запроса
@@ -143,6 +230,12 @@ async def _process_chat(
 
     if scan_combined.get("blocked"):
         latency_ms = (perf_counter() - total_start) * 1000
+        request_id = _db_save_request(
+            user_id, model_id, "blocked",
+            latency_ms, security_ms, None, has_file,
+        )
+        _db_save_events(scan_combined, request_id, user_id)
+        _db_save_masking_event(request_id, masked_count)
         return ChatResponse(
             answer="Запрос заблокирован системой безопасности",
             model=model,
@@ -157,10 +250,31 @@ async def _process_chat(
     try:
         answer = await call_llm(model, combined_masked_text)
     except LLMConfigError as exc:
+        latency_ms = (perf_counter() - total_start) * 1000
+        request_id = _db_save_request(
+            user_id, model_id, "error",
+            latency_ms, security_ms, None, has_file,
+        )
+        _db_save_events(scan_combined, request_id, user_id)
+        _db_save_masking_event(request_id, masked_count)
         raise HTTPException(status_code=500, detail=str(exc))
     except LLMTimeout:
+        latency_ms = (perf_counter() - total_start) * 1000
+        request_id = _db_save_request(
+            user_id, model_id, "error",
+            latency_ms, security_ms, None, has_file,
+        )
+        _db_save_events(scan_combined, request_id, user_id)
+        _db_save_masking_event(request_id, masked_count)
         raise HTTPException(status_code=504, detail="LLM timeout")
     except LLMUnavailable as exc:
+        latency_ms = (perf_counter() - total_start) * 1000
+        request_id = _db_save_request(
+            user_id, model_id, "error",
+            latency_ms, security_ms, None, has_file,
+        )
+        _db_save_events(scan_combined, request_id, user_id)
+        _db_save_masking_event(request_id, masked_count)
         raise HTTPException(status_code=502, detail=str(exc))
     llm_ms = (perf_counter() - llm_start) * 1000
 
@@ -169,6 +283,13 @@ async def _process_chat(
     try:
         scan_resp = scan_text(answer, direction="response")
     except Exception as exc:
+        latency_ms = (perf_counter() - total_start) * 1000
+        request_id = _db_save_request(
+            user_id, model_id, "error",
+            latency_ms, security_ms, llm_ms, has_file,
+        )
+        _db_save_events(scan_combined, request_id, user_id)
+        _db_save_masking_event(request_id, masked_count)
         raise HTTPException(status_code=500, detail="Security check failed") from exc
     security_ms += (perf_counter() - sec_start) * 1000
 
@@ -182,6 +303,17 @@ async def _process_chat(
         security_ms += (perf_counter() - sec_start) * 1000
 
     latency_ms = (perf_counter() - total_start) * 1000
+
+    # 8. Сохранение запроса и событий
+    status = "blocked" if blocked else "allowed"
+    request_id = _db_save_request(
+        user_id, model_id, status,
+        latency_ms, security_ms, llm_ms, has_file,
+    )
+    _db_save_events(scan_combined, request_id, user_id)
+    if blocked:
+        _db_save_events(scan_resp, request_id, user_id)
+    _db_save_masking_event(request_id, masked_count)
 
     return ChatResponse(
         answer=answer,
