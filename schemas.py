@@ -6,7 +6,6 @@ class ChatRequest(BaseModel):
     user_id: str = Field(min_length=1)
     model: Literal["gpt", "llama"]
     prompt: str = Field(min_length=1)
-    file_id: str | None = None
 
     model_config = ConfigDict(extra="forbid")
 

@@ -4,10 +4,9 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Доработка security">
-      <change afterPath="$PROJECT_DIR$/.env.example" afterDir="false" />
+    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Обновил мейн и schemas под текущие настройки проекта">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/alerts.py" beforeDir="false" afterPath="$PROJECT_DIR$/alerts.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/router.py" beforeDir="false" afterPath="$PROJECT_DIR$/router.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -38,7 +37,7 @@
   <component name="GithubPullRequestsUISettings">{
   &quot;selectedUrlAndAccountId&quot;: {
     &quot;url&quot;: &quot;https://github.com/Dmitriy-Leo/LLM-Security-gataway.git&quot;,
-    &quot;accountId&quot;: &quot;78866d40-2895-4c0d-a2c6-b53c3bea3cb4&quot;
+    &quot;accountId&quot;: &quot;dbb9a6ae-63ec-4ad7-9564-4cc9bd9719b6&quot;
   }
 }</component>
   <component name="ProjectColorInfo">{
@@ -61,7 +60,6 @@
     &quot;Python tests.pytest in test_email.py (1).executor&quot;: &quot;Run&quot;,
     &quot;Python tests.pytest in test_email.py.executor&quot;: &quot;Run&quot;,
     &quot;Python tests.pytest in test_security.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.pytest in test_url.py.executor&quot;: &quot;Run&quot;,
     &quot;Python.alerts.executor&quot;: &quot;Run&quot;,
     &quot;Python.database.executor&quot;: &quot;Run&quot;,
     &quot;Python.security.executor&quot;: &quot;Run&quot;,
@@ -84,6 +82,11 @@
     &quot;settings.editor.selected.configurable&quot;: &quot;Errors&quot;
   }
 }</component>
+  <component name="RecentsManager">
+    <key name="MoveFile.RECENT_KEYS">
+      <recent name="D:\Стажировка" />
+    </key>
+  </component>
   <component name="RunManager" selected="Python.test_email">
     <configuration name="test_email" type="PythonConfigurationType" factoryName="Python">
       <module name="Стажировка" />
@@ -96,11 +99,11 @@
         <env name="EMAIL_PASSWORD" value="eodnlmfqukhcxkks" />
       </envs>
       <option name="SDK_HOME" value="" />
-      <option name="SDK_NAME" value="Python 3.14" />
       <option name="WORKING_DIRECTORY" value="" />
       <option name="IS_MODULE_SDK" value="false" />
       <option name="ADD_CONTENT_ROOTS" value="true" />
       <option name="ADD_SOURCE_ROOTS" value="true" />
+      <option name="DEBUG_JUST_MY_CODE" value="true" />
       <option name="RUN_TOOL" value="" />
       <option name="SCRIPT_NAME" value="$PROJECT_DIR$/tests/test_email.py" />
       <option name="PARAMETERS" value="" />
@@ -125,6 +128,7 @@
       <option name="IS_MODULE_SDK" value="true" />
       <option name="ADD_CONTENT_ROOTS" value="true" />
       <option name="ADD_SOURCE_ROOTS" value="true" />
+      <option name="DEBUG_JUST_MY_CODE" value="true" />
       <option name="RUN_TOOL" value="" />
       <option name="_new_keywords" value="&quot;&quot;" />
       <option name="_new_parameters" value="&quot;&quot;" />
@@ -133,7 +137,7 @@
       <option name="_new_targetType" value="&quot;PYTHON&quot;" />
       <method v="2" />
     </configuration>
-    <configuration name="pytest in C:/Users/Алина/PycharmProjects/LLM-Security-gataway/tests/test_email.py" type="tests" factoryName="py.test" temporary="true" nameIsGenerated="true">
+    <configuration name="pytest in test_email.py" type="tests" factoryName="py.test" temporary="true" nameIsGenerated="true">
       <module name="Стажировка" />
       <option name="ENV_FILES" value="" />
       <option name="INTERPRETER_OPTIONS" value="" />
@@ -147,6 +151,7 @@
       <option name="IS_MODULE_SDK" value="true" />
       <option name="ADD_CONTENT_ROOTS" value="true" />
       <option name="ADD_SOURCE_ROOTS" value="true" />
+      <option name="DEBUG_JUST_MY_CODE" value="true" />
       <option name="RUN_TOOL" value="" />
       <option name="_new_keywords" value="&quot;&quot;" />
       <option name="_new_parameters" value="&quot;&quot;" />
@@ -157,20 +162,20 @@
     </configuration>
     <list>
       <item itemvalue="Python.test_email" />
+      <item itemvalue="Python tests.pytest in test_email.py" />
       <item itemvalue="Python tests.pytest for tests.test_email.test_send_real_email" />
-      <item itemvalue="Python tests.pytest in C:/Users/Алина/PycharmProjects/LLM-Security-gataway/tests/test_email.py" />
     </list>
     <recent_temporary>
       <list>
         <item itemvalue="Python tests.pytest for tests.test_email.test_send_real_email" />
-        <item itemvalue="Python tests.pytest in C:/Users/Алина/PycharmProjects/LLM-Security-gataway/tests/test_email.py" />
+        <item itemvalue="Python tests.pytest in test_email.py" />
       </list>
     </recent_temporary>
   </component>
   <component name="SharedIndexes">
     <attachedChunks>
       <set>
-        <option value="bundled-python-sdk-f2b7a9f6281b-6e1f45a539f7-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-253.29346.142" />
+        <option value="bundled-python-sdk-73a66231627c-5bd6d13a2a75-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-262.10968.92" />
       </set>
     </attachedChunks>
   </component>
@@ -254,55 +259,15 @@
       <option name="project" value="LOCAL" />
       <updated>1797869092761</updated>
     </task>
-    <task id="LOCAL-00010" summary="Доработка security и alerts :(">
+    <task id="LOCAL-00010" summary="Обновил мейн и schemas под текущие настройки проекта">
       <option name="closed" value="true" />
-      <created>1797886399726</created>
+      <created>1797943157809</created>
       <option name="number" value="00010" />
       <option name="presentableId" value="LOCAL-00010" />
       <option name="project" value="LOCAL" />
-      <updated>1797886399726</updated>
+      <updated>1797943157810</updated>
     </task>
-    <task id="LOCAL-00011" summary="Доработка security и alerts :(">
-      <option name="closed" value="true" />
-      <created>1797886528205</created>
-      <option name="number" value="00011" />
-      <option name="presentableId" value="LOCAL-00011" />
-      <option name="project" value="LOCAL" />
-      <updated>1797886528205</updated>
-    </task>
-    <task id="LOCAL-00012" summary="Доработка security и alerts :(">
-      <option name="closed" value="true" />
-      <created>1797886605335</created>
-      <option name="number" value="00012" />
-      <option name="presentableId" value="LOCAL-00012" />
-      <option name="project" value="LOCAL" />
-      <updated>1797886605335</updated>
-    </task>
-    <task id="LOCAL-00013" summary="Доработка security и alerts :((">
-      <option name="closed" value="true" />
-      <created>1797930605166</created>
-      <option name="number" value="00013" />
-      <option name="presentableId" value="LOCAL-00013" />
-      <option name="project" value="LOCAL" />
-      <updated>1797930605166</updated>
-    </task>
-    <task id="LOCAL-00014" summary="Доработка security и alerts :((">
-      <option name="closed" value="true" />
-      <created>1797930657416</created>
-      <option name="number" value="00014" />
-      <option name="presentableId" value="LOCAL-00014" />
-      <option name="project" value="LOCAL" />
-      <updated>1797930657416</updated>
-    </task>
-    <task id="LOCAL-00015" summary="Доработка security">
-      <option name="closed" value="true" />
-      <created>1797938609585</created>
-      <option name="number" value="00015" />
-      <option name="presentableId" value="LOCAL-00015" />
-      <option name="project" value="LOCAL" />
-      <updated>1797938609585</updated>
-    </task>
-    <option name="localTasksCounter" value="16" />
+    <option name="localTasksCounter" value="11" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -328,9 +293,17 @@
     <MESSAGE value="Доработка security: обновила паттерны для пароля, ключа и токена." />
     <MESSAGE value="Доработка alerts: добавила уведомления на почту" />
     <MESSAGE value="Доработка security: проверка на контекст" />
-    <MESSAGE value="Доработка security и alerts :(" />
-    <MESSAGE value="Доработка security и alerts :((" />
-    <MESSAGE value="Доработка security" />
-    <option name="LAST_COMMIT_MESSAGE" value="Доработка security" />
+    <MESSAGE value="Обновил мейн и schemas под текущие настройки проекта" />
+    <option name="LAST_COMMIT_MESSAGE" value="Обновил мейн и schemas под текущие настройки проекта" />
+  </component>
+  <component name="XDebuggerManager">
+    <breakpoint-manager>
+      <breakpoints>
+        <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
+          <url>file://$PROJECT_DIR$/main.py</url>
+          <option name="timeStamp" value="1" />
+        </line-breakpoint>
+      </breakpoints>
+    </breakpoint-manager>
   </component>
 </project>
