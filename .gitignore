@@ -4,7 +4,10 @@ __pycache__/
 .pytest_cache/
 *.pyc
 *.db
+test_*_output/
 *.db-wal
 *.db-shm
 .env
 .streamlit/secrets.toml
+test_masked.*
+gateway.db

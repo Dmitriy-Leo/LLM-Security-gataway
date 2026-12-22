@@ -2,9 +2,20 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 import router
+from database import init_db
+from security import initialize_security_rules
+from initial_mask import init_masking_rules, init_masking_settings
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    initialize_security_rules()
+    init_masking_rules()
+    init_masking_settings()
+    yield
 
+
+app = FastAPI(lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
