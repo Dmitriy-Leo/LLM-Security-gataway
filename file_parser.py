@@ -216,7 +216,8 @@ class FileParser:
             print("Ошибка декодирования текста")
         return None
     @staticmethod
-    def read_image_coord(image_bytes: bytes):
+    def read_image_coord( image_bytes: bytes,
+    language: str = "eng+rus"):
         try:
             result = subprocess.run(
                 [
@@ -224,7 +225,7 @@ class FileParser:
                     "stdin",
                     "stdout",
                     "-l",
-                    "rus+eng",
+                    language,
                     "tsv"
                 ],
                 input=image_bytes,
