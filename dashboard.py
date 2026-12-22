@@ -1,4 +1,5 @@
 import streamlit as st
+import httpx
 from database import init_db, get_models, get_users, DB_PATH, get_requests, get_security_events, get_security_rule
 import pandas as pd
 import plotly.express as px
@@ -77,11 +78,32 @@ def clear_chat():
     st.session_state["messages"] = []
 
 
+def send_chat_request(model, text, file=None):
+    """Отправляет запрос локальному шлюзу. Не сохраняет текст в SQLite."""
+    payload = {"user_id": "veil-demo", "model": model, "prompt": text}
+    with httpx.Client(timeout=90, trust_env=False) as client:
+        if file is None:
+            response = client.post("http://127.0.0.1:8000/v1/chat", json=payload)
+        else:
+            response = client.post(
+                "http://127.0.0.1:8000/v1/chat/file",
+                data=payload,
+                files={"file": (file.name, file.getvalue(), file.type or "application/octet-stream")},
+            )
+        response.raise_for_status()
+        return response.json()
+
+
 def show_chat():
     if "messages" not in st.session_state:
         st.session_state["messages"] = []
 
     st.title("Чат")
+    demo_mode = DB_PATH.name == "gateway_demo.db"
+    if demo_mode:
+        st.caption("Локальная демонстрация · только вымышленные данные")
+    else:
+        st.warning("До подключения авторизации чат доступен только в демонстрационном режиме.")
     col1, col2 = st.columns([3, 1])
 
     # История диалога
@@ -132,22 +154,30 @@ def show_chat():
             "pdf", "docx", "xlsx", "csv",
             "txt", "png", "jpg", "jpeg"
         ],
-        disabled=selected_model is None
+        disabled=selected_model is None or not demo_mode
     )
 
-    # Обработка сообщения
+    # Отправляем запрос серверу и отображаем результат.
     if prompt:
-        text = prompt.text
+        text = prompt.text.strip()
         files = prompt.files
+        if not text:
+            st.warning("Введите текст запроса, даже если прикрепили файл.")
+            return
+
+        file = None
+        if files:
+            file = files[0]
+            if file.size > 10 * 1024 * 1024:
+                st.warning("Размер файла не должен превышать 10 МБ.")
+                return
 
         display_text = text
-
-        if files:
-            display_text += f"\n\n📎 {files[0].name}"
+        if file is not None:
+            display_text += f"\n\n📎 {file.name}"
 
         st.session_state["messages"].append({
-            "role": "user",
-            "content": display_text
+            "role": "user", "content": display_text
         })
 
         with chat_history:
@@ -155,12 +185,35 @@ def show_chat():
                 st.write(display_text)
 
             with st.chat_message("assistant"):
-                st.write("Запрос получен")
+                try:
+                    with st.spinner("Обработка запроса шлюзом VEIL..."):
+                        result = send_chat_request(selected_model, text, file)
+
+                    answer = result["answer"]
+                    if result["blocked"]:
+                        st.warning(answer)
+                    else:
+                        st.write(answer)
+                    st.caption(f"Задержка: {result['latency_ms']:.1f} мс")
+
+                except httpx.TimeoutException:
+                    answer = "Сервер не ответил вовремя."
+                    st.error(answer)
+                except httpx.HTTPStatusError as error:
+                    code = error.response.status_code
+                    answer = f"Шлюз вернул ошибку HTTP {code}."
+                    st.error(answer)
+                except httpx.RequestError:
+                    answer = "Нет связи с FastAPI. Проверьте запуск сервера."
+                    st.error(answer)
+                except (KeyError, ValueError, TypeError):
+                    answer = "Сервер вернул неожиданный формат ответа."
+                    st.error(answer)
 
         st.session_state["messages"].append({
-            "role": "assistant",
-            "content": "Запрос получен"
+            "role": "assistant", "content": answer
         })
+
 
 def show_metrics(stats):
     col1, col2, col3 = st.columns(3)
