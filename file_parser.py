@@ -1,4 +1,7 @@
 import csv
+
+from masking import MaskEntity
+from dataclasses import replace
 from dataclasses import dataclass
 from docx.opc.exceptions import PackageNotFoundError
 from docx import Document
@@ -9,6 +12,7 @@ from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 from zipfile import BadZipFile
 import pymupdf
+import math
 from io import StringIO,BytesIO
 from zipfile import ZipFile,BadZipFile
 from pathlib import Path
@@ -35,6 +39,13 @@ class OCRWord:
 @dataclass
 class PDFWord(OCRWord):
     page_index: int = 0
+@dataclass
+class EmbeddedImage:
+    name: str
+    image_bytes: bytes
+    words: list[OCRWord]
+    start: int = 0
+    end: int = 0
 @dataclass
 class ExcelWord:
     sheet_index: int
@@ -215,8 +226,37 @@ class FileParser:
         except UnicodeDecodeError:
             print("Ошибка декодирования текста")
         return None
+
     @staticmethod
-    def read_image_coord(image_bytes: bytes):
+    def read_embedded_images(file_bytes, media_path):
+        images = []
+        try:
+            with ZipFile(BytesIO(file_bytes)) as archive:
+                for name in archive.namelist():
+                    if not name.startswith(media_path):
+                        continue
+                    if name.endswith("/"):
+                        continue
+                    image_bytes = archive.read(name)
+                    words = FileParser.read_image_coord(
+                        image_bytes
+                    )
+                    if words is None:
+                        return None
+                    image = EmbeddedImage(
+                        name=name,
+                        image_bytes=image_bytes,
+                        words=words
+                    )
+                    images.append(image)
+            return images
+        except BadZipFile:
+            print("Некорректный архив документа")
+        return None
+
+    @staticmethod
+    def read_image_coord( image_bytes: bytes,
+    language: str = "eng+rus"):
         try:
             result = subprocess.run(
                 [
@@ -224,7 +264,7 @@ class FileParser:
                     "stdin",
                     "stdout",
                     "-l",
-                    "rus+eng",
+                    language,
                     "tsv"
                 ],
                 input=image_bytes,
@@ -297,6 +337,16 @@ class FileParser:
             word.end=len(text)
             preline=current_line
         return text
+
+    @staticmethod
+    def build_document_text(text, images):
+            for image in images:
+                text += "\n\n"
+                image.start = len(text)
+                image_text = FileParser.build_text(image.words)
+                text += image_text
+                image.end = len(text)
+            return text
 
     @staticmethod
     def find_ent_words(words, entity):
