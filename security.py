@@ -1,12 +1,11 @@
 import re
 import warnings
 from functools import lru_cache
-from typing import Any,Iterable
+from typing import Any
 from database import get_security_rule,create_security_rule
-from enum import StrEnum
 #^_^
 # ДОПУСТИМЫЕ ЗНАЧЕНИЯ
-"""ALLOWED_CATEGORIES = [
+ALLOWED_CATEGORIES = [
     "PASSWORD",
     "API_SECRET",
     "COMMERCIAL",
@@ -24,32 +23,11 @@ ALLOWED_ACTIONS = [
     "ALLOW",
     "WARN",
     "BLOCK",
-]"""
-class Category(StrEnum):
-    PASSWORD = "PASSWORD"
-    API_SECRET = "API_SECRET"
-    COMMERCIAL = "COMMERCIAL"
-    INTERNAL = "INTERNAL"
-
-class Severity(StrEnum):
-    LOW = "LOW"
-    MEDIUM = "MEDIUM"
-    HIGH = "HIGH"
-    CRITICAL = "CRITICAL"
-
-class Action(StrEnum):
-    ALLOW = "ALLOW"
-    WARN = "WARN"
-    BLOCK = "BLOCK"
-
+]
 ALLOWED_DIRECTIONS = [
     "request",
     "response",
 ]
-ALLOWED_CATEGORIES = frozenset(Category)
-ALLOWED_SEVERITIES = frozenset(Severity)
-ALLOWED_ACTIONS = frozenset(Action)
-
 allowed_values = {
     "category": ALLOWED_CATEGORIES,
     "severity": ALLOWED_SEVERITIES,
@@ -66,8 +44,9 @@ DEFAULT_RULES: list[dict[str, Any]] = [
         "pattern": (
             r"(?i)(?<!\w)"
             r"(?:password|passwd|pwd|пароль|құпиясөз|сырсөз|құпия сөз)"
-            r"(?:(?>\s+)\S+){0,5}?"
-            r"(?>\s*)[:=—–-](?>\s*)\S+"
+            r"(?:\s+\S+){0,5}?"
+            r"\s*[:=—–-]\s*"
+            r"\S+"
         ),
         "category": "PASSWORD",
         "severity": "HIGH",
@@ -85,8 +64,9 @@ DEFAULT_RULES: list[dict[str, Any]] = [
             r"api кілті|"
             r"api[-_ ]?ключ"
             r")"
-            r"(?:(?>\s+)\S+){0,5}?"
-            r"(?>\s*)[:=—–-](?>\s*)\S+"
+            r"(?:\s+\S+){0,5}?"
+            r"\s*[:=—–-]\s*"
+            r"\S+"
         ),
         "category": "API_SECRET",
         "severity": "CRITICAL",
@@ -106,8 +86,9 @@ DEFAULT_RULES: list[dict[str, Any]] = [
             r"токен доступа|"
             r"токен авторизации"
             r")"
-            r"(?:(?>\s+)\S+){0,5}?"
-            r"(?>\s*)[:=—–-](?>\s*)\S+"
+            r"(?:\s+\S+){0,5}?"
+            r"\s*[:=—–-]\s*"
+            r"\S+"
         ),
         "category": "API_SECRET",
         "severity": "CRITICAL",
@@ -477,14 +458,24 @@ def convert_db_rule(db_rule):
 
 #ЗАГРУЖАЕМ АКТИВНЫЕ ПРАВИЛА ИЗ БД
 def load_active_rules() -> list[dict]:
-    from database import get_security_rule
-    result = []
-    for db_rule in get_security_rule(enabled=True):
+    try:
+        from database import get_security_rule             #jgfjgjgkkfmgfbjggk
+        all_rules = get_security_rule(enabled=None)
+    except Exception as error:
+        print(f"Не удалось загрузить правила из БД, используются DEFAULT_RULES: {error}")
+        return list(DEFAULT_RULES)
+        # Таблица пуста — база ещё не инициализирована
+    if not all_rules:
+        return list(DEFAULT_RULES)
+    active_rules = []
+    for db_rule in all_rules:
+        if not getattr(db_rule, "enabled", False):
+            continue
         try:
-            result.append(convert_db_rule(db_rule))
+            active_rules.append(convert_db_rule(db_rule))
         except ValueError as error:
             print(f"Пропущено некорректное правило id={getattr(db_rule, 'id', '?')}: {error}")
-    return result
+    return active_rules
 
 def validate_rule(rule):
     """
@@ -762,16 +753,16 @@ def scan_text(text: str, direction: str = "request", rules: list[dict] | None = 
     # Проверяем тип входных данных.
     if not isinstance(text, str):
         return error_result("Неверный тип входных данных", direction)
+    if language is not None and language not in SUPPORTED_LANGUAGES:
+        return error_result(f"Неподдерживаемый язык: {language}", direction)
     # Проверяем направление проверки.
     if direction not in ALLOWED_DIRECTIONS:
         return error_result("Неверное направление проверки", direction)
     # Если правила не передали, используем стандартные.
     if rules is None:
-        rules = DEFAULT_RULES
+        rules = load_active_rules()
     if not isinstance(rules, (list, tuple)):
         return error_result("Список правил имеет неверный формат", direction)
-    if language is not None and language not in SUPPORTED_LANGUAGES:
-        return error_result(f"Неподдерживаемый язык: {language}", direction)
     findings = []
     # Проверяем каждое правило.
     for rule in rules:
