@@ -4,7 +4,7 @@ from functools import lru_cache
 from typing import Any,Iterable
 from database import get_security_rule,create_security_rule
 from enum import StrEnum
-
+#^_^
 # ДОПУСТИМЫЕ ЗНАЧЕНИЯ
 """ALLOWED_CATEGORIES = [
     "PASSWORD",
