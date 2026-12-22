@@ -10,7 +10,7 @@ from main import app
 client = TestClient(app)
 
 
-def test_response_blocked():
+def test_response_blocked(): #
     with patch("router.call_llm", new_callable=AsyncMock, return_value="password=secret123"):
         r = client.post(
             "/v1/chat",
