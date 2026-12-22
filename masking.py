@@ -13,16 +13,17 @@ class PIIEntity:
     source: str # способ обнаружения. В дальнейшем применяется для удаления пересечений
     validation_status: str  = "UNKNOWN" #проверка на валидность. нужно для того, чтобы ошибочные данные все равно маскировались, но маскировались не все подряд цифры
     country: str | None = None
+
+@dataclass
+class MaskEntity:
+    entity: PIIEntity
+    marker: str
 @dataclass (repr=False)
 class MaskingResult:
     masked_text: str # значение маскировки (обезличенная информация)
     mapping: dict[str, str] # соответствие маскировки и ПД
     masked_count: int # статистика выполненных замен для БД
     masked_entities: list[MaskEntity]
-@dataclass
-class MaskEntity:
-    entity: PIIEntity
-    marker: str
 @dataclass (repr=False)
 class RegexRule:
     pattern: str
@@ -109,10 +110,16 @@ PATTERNS = {
     )
 ],
     "INN": [
-    RegexRule(
-        pattern=r"(?<!\d)[0-9](?:[ ]*[0-9]){11,}(?![ ]*\d)",
-        country="RU"
-    ),
+        RegexRule(
+            pattern=(
+                r"(?<!\d)"
+                r"[0-9](?:[ ]*[0-9]){9}"
+                r"(?:(?:[ ]*[0-9]){2})?"
+                r"(?![ ]*\d)"
+            ),
+            country="RU"
+        )
+        ,
     RegexRule(
         pattern=r"\b[0-9]{12}\b",
         country="KZ"
@@ -313,11 +320,15 @@ def calculate_control_digit(digits, weights):
 def validate_inn(inn: str, country=None):
     normalized = re.sub(r"[ -]", "", inn).upper()
     if country == "RU":
-        if not re.fullmatch(r"[0-9]{12}", normalized):
+        if not re.fullmatch(r"(?:[0-9]{10}|[0-9]{12})", normalized):
             return False
         digits = []
         for i in range(len(normalized)):
             digits.append(int(normalized[i]))
+        if len(digits) == 10:
+            weights = [2, 4, 10, 3, 5, 9, 4, 6, 8]
+            control = calculate_control_digit(digits, weights)
+            return control == digits[9]
         weights1 = [7, 2, 4, 10, 3, 5, 9, 4, 6, 8]
         weights2 = [3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8]
         control1 = calculate_control_digit(digits, weights1)
@@ -499,6 +510,17 @@ def validate_passport_context(text, start, end): # паспорт ищем по 
     left_context = get_context(
         text, start, end, left_only=True
     )
+    if not left_context.strip():
+        line_start = text.rfind("\n", 0, start) + 1
+        if line_start > 0 and not text[line_start:start].strip():
+            previous_context = get_context(
+                text,
+                line_start - 1,
+                line_start - 1,
+                left_only=True
+            ).strip()
+            if previous_context.endswith((":", "№")):
+                left_context = previous_context
     negative_keywords = [
         "технический паспорт",
         "паспорт изделия",
@@ -510,7 +532,11 @@ def validate_passport_context(text, start, end): # паспорт ищем по 
         "equipment passport"
     ]
     for word in negative_keywords:
-        if word in left_context:
+        pattern = (
+                re.escape(word)
+                + r"\s*(?:(?:номер|number|no\.?)\s*)?[:№#=-]?\s*$"
+        )
+        if re.search(pattern, left_context):
             return False
     keywords = ["паспорт", "серия паспорта", "номер паспорта",
     "загранпаспорт",
@@ -520,7 +546,7 @@ def validate_passport_context(text, start, end): # паспорт ищем по 
     "паспорт номери",
     "անձնագիր", "անձնագրի համար"] # документы проверяются не только для России, поэтому еще иностранные слова
     for keyword in keywords:
-        if keyword in context:
+        if keyword in context or keyword in left_context:
             return True
     return False
 def validate_bank_account(account: str, country=None):
