@@ -8,6 +8,10 @@ import httpx
 import smtplib
 from email.message import EmailMessage
 import os
+from typing import Iterable
+
+import asyncio
+
 from database import save_security_event
 from security import ALLOWED_DIRECTIONS, ALLOWED_SEVERITIES
 
@@ -23,7 +27,7 @@ DB_ACTIONS = {
 }
 
 # СОЗДАНИЕ СОБЫТИЙ ДЛЯ БАЗЫ ДАННЫХ
-def create_alert(scan_result, request_id):
+def create_alert(scan_result: dict, request_id: int, user_id: str):
     """
     Преобразует результат security.py в события,
     которые принимает функция save_security_event()
@@ -43,12 +47,10 @@ def create_alert(scan_result, request_id):
     # Проверяем ID запроса.
     if type(request_id) is not int or request_id <= 0:
         return None
+    if not isinstance(user_id, str) or not user_id.strip():
+        return None
     # Проверяем обязательные поля результата.
-    required_fields = [
-        "decision",
-        "direction",
-        "findings",
-    ]
+    required_fields = [ "decision", "direction", "findings"]
     for field in required_fields:
         if field not in scan_result:
             return None
@@ -65,23 +67,18 @@ def create_alert(scan_result, request_id):
     if scan_result["decision"] == "ALLOW":
         return []
 
+    now=datetime.now(timezone.utc)
     events = []
     for finding in scan_result["findings"]:
         if not isinstance(finding, dict):
             return None
-        required_finding_fields = [
-            "rule_name",
-            "category",
-            "severity",
-            "action",
-        ]
-        for field in required_finding_fields:
+        for field in ("rule_name", "category", "severity", "action"):
             if field not in finding:
                 return None
         # Проверяем категорию угрозы.
         if not isinstance(finding["category"], str):
             return None
-        if not finding["category"].strip():
+        if not isinstance(finding["category"], str) or not finding["category"].strip():
             return None
         # Проверяем уровень опасности.
         if finding["severity"] not in ALLOWED_SEVERITIES:
@@ -92,22 +89,21 @@ def create_alert(scan_result, request_id):
         # Правило с действием ALLOW не создаёт событие.
         if finding["action"] == "ALLOW":
             continue
-        # Преобразуем действие в формат базы данных.
-        db_action = DB_ACTIONS[finding["action"]]
         # Получаем ID правила.
         rule_id = finding.get("rule_id")
         if rule_id is not None:
             if type(rule_id) is not int or rule_id <= 0:
                 return None
-        # Создаём событие в формате database.py.
-        event = {
+        events.append({
             "request_id": request_id,
+            "user_id": user_id,  # ← новое
             "event_type": finding["category"],
-            "action": db_action,
+            "severity": finding["severity"],  # ← новое
+            "action": DB_ACTIONS[finding["action"]],
             "stage": scan_result["direction"],
             "rule_id": rule_id,
-        }
-        events.append(event)
+            "created_at": now,  # ← новое
+        })
     return events
 
 # СОХРАНЕНИЕ СОБЫТИЙ В БАЗУ ДАННЫХ
@@ -164,76 +160,53 @@ def create_notification(event):
         "rule_id": event["rule_id"],
     }
 
-# ОТПРАВКА УВЕДОМЛЕНИЯ ЧЕРЕЗ WEBHOOK
-async def send_webhook(webhook_url, notification, timeout=5.0):
-    """
-    Отправляет уведомление на внешний webhook через HTTPX.
-    При ошибке отправки возвращается False.
-    """
-    if not isinstance(webhook_url, str):
-        return False
-    if not webhook_url.startswith("https://"):
-        return False
-    if not isinstance(notification, dict):
-        return False
-    # Создаем HTTP клиент
-    try:
-        async with httpx.AsyncClient(
-            timeout=timeout, # Ограничивает время ожидания
-            follow_redirects=False, # Запрещает автоматически переходить по перенаправлениям
-        ) as client:
-            response = await client.post(
-                webhook_url,
-                json=notification,
-            )
-            response.raise_for_status() # Проверяем ответ сервера
-        return True
-    except httpx.HTTPError as error:
-        print(f"Ошибка отправки уведомления: {error}")
-        return False
-    except Exception as error:
-        print(f"Неожиданная ошибка уведомления: {error}")
-        return False
-
 # ОТПРАВКА НЕСКОЛЬКИМ ПОЛУЧАТЕЛЯМ ЧЕРЕЗ WEBHOOK
-async def dispatch_alerts(events, webhook_urls):
+async def dispatch_alerts(events: list[dict], webhook_urls: list[str]) -> dict[str, int]:
     """
     Отправляет уведомления по списку webhook-адресов.
     Ошибка отправки одному получателю
     не мешает отправке остальным.
     """
-    if not isinstance(events, list):
+    if not events or not webhook_urls:
         return {
             "sent": 0,
             "failed": 0,
         }
-    if not isinstance(webhook_urls, (list, tuple)):
-        return {
-            "sent": 0,
-            "failed": 0,
-        }
-    sent = 0
-    failed = 0
-    for event in events:
-        notification = create_notification(event)
-        if notification is None:
-            failed += len(webhook_urls)
-            continue
-        for webhook_url in webhook_urls:
-            success = await send_webhook(webhook_url=webhook_url,notification=notification)
-            if success:
-                sent += 1
-            else:
-                failed += 1
-    return {
-        "sent": sent,
-        "failed": failed,
-    }
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(5.0),
+        follow_redirects=False,
+    ) as client:
+        async def send_one(notification: dict, url: str) -> bool:
+            try:
+                response = await client.post(url, json=notification)
+                response.raise_for_status()
+                return True
+            except httpx.HTTPError as error:
+                print(f"Webhook {url} failed: {error}")
+                return False
+        tasks = []
+        for event in events:
+            notification = create_notification(event)
+            if notification is None:
+                continue
+            for url in webhook_urls:
+                tasks.append(send_one(notification, url))
+        if not tasks:
+            return {"sent": 0, "failed": 0}
+        results = await asyncio.gather(*tasks)
+        sent = sum(1 for r in results if r)
+        return {"sent": sent, "failed": len(results) - sent}
 
 # ОТПРАВКА УВЕДОМЛЕНИЯ ЧЕРЕЗ ПОЧТУ
 EMAIL_ADDRESS = os.getenv("EMAIL_ADDRESS")
 EMAIL_PASSWORD = os.getenv("EMAIL_PASSWORD")
-def send_email(notification, recipient_email):
+SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
+SMTP_PORT = int(os.getenv("SMTP_PORT", "465"))
+SMTP_USE_TLS = os.getenv("SMTP_USE_TLS", "true").lower() == "true"
+def send_email(notification: dict, recipient_email: str) -> bool:
+    if not EMAIL_ADDRESS or not EMAIL_PASSWORD:
+        print("SMTP не настроен: EMAIL_ADDRESS / EMAIL_PASSWORD")
+        return False
     try:
         # Создаём электронное письмо.
         message = EmailMessage()
@@ -250,13 +223,12 @@ def send_email(notification, recipient_email):
         ID правила: {notification["rule_id"]}
         Время: {notification["created_at"]}""")
         # Подключаемся к почтовому серверу Gmail.
-        with smtplib.SMTP_SSL(
-            "smtp.gmail.com",
-            465,
-            timeout=10,) as server:
-            # Авторизуемся.
+        if SMTP_USE_TLS:
+            server = smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=10)
+        else:
+            server = smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=10)
+        with server:
             server.login(EMAIL_ADDRESS, EMAIL_PASSWORD)
-            # Отправляем письмо.
             server.send_message(message)
         return True
     except Exception as error:
@@ -264,38 +236,31 @@ def send_email(notification, recipient_email):
         return False
 
 #ОТПРАВКА НЕСКОЛЬКИМ ПОЛУЧАТЕЛЯМ ЧЕРЕЗ ПОЧТУ
-async def dispatch_email_alerts(events, recipient_emails):
-    if not isinstance(events, list):
+async def dispatch_email_alerts(events: list[dict], recipient_emails: list[str]) -> dict[str, int]:
+    if not events or not recipient_emails:
         return {"sent": 0, "failed": 0}
     if not isinstance(recipient_emails, (list, tuple)):
         return {"sent": 0, "failed": 0}
-    sent = 0
-    failed = 0
+    tasks = []
     for event in events:
-        # Создаём уведомление.
         notification = create_notification(event)
         if notification is None:
-            failed += len(recipient_emails)
             continue
-        for recipient_email in recipient_emails:
-            # Отправляем письмо в отдельном потоке,
-            # чтобы не блокировать асинхронный сервер.
-            success = await to_thread(
-                send_email,
-                notification,
-                recipient_email,
-            )
-            if success:
-                sent += 1
-            else:
-                failed += 1
-    return {
-        "sent": sent,
-        "failed": failed,
-    }
+        for email_addr in recipient_emails:
+            tasks.append(to_thread(send_email, notification, email_addr))
+    if not tasks:
+        return {"sent": 0, "failed": 0}
+    results = await asyncio.gather(*tasks)
+    sent = sum(1 for r in results if r)
+    return {"sent": sent, "failed": len(results) - sent}
 
 # ОБЩАЯ ФУНКЦИЯ ОБРАБОТКИ СОБЫТИЙ
-async def notify_scan_result(scan_result, request_id, webhook_urls=None):
+async def notify_scan_result(scan_result: dict,
+    request_id: int,
+    user_id: str,
+    webhook_urls: Iterable[str] | None = None,
+    email_recipients: Iterable[str] | None = None,
+) -> dict:
     """
     Полный процесс обработки результата проверки:
     1. Формирует события.
@@ -304,10 +269,11 @@ async def notify_scan_result(scan_result, request_id, webhook_urls=None):
     Ошибка отправки уведомления не отменяет
     уже сохранённые события.
     """
-    events = create_alert(
-        scan_result=scan_result,
-        request_id=request_id,
-    )
+    try:
+        events = create_alert( scan_result, request_id, user_id)
+    except Exception as error:
+        print(f"Не удалось создать событие: {error}")
+        events = None
     if events is None:
         return {
             "events": [],
@@ -321,29 +287,34 @@ async def notify_scan_result(scan_result, request_id, webhook_urls=None):
     # Сохраняем события в базу.
     # save_alerts_to_database() синхронная, поэтому вызываю её через to_thread.
     # Иначе на время записи в SQLite остановится обработка других запросов.
-    saved_event_ids = await to_thread(save_alerts_to_database,events)
+    try:
+        saved_event_ids = await to_thread(save_alerts_to_database,events)
+    except Exception as error:
+        print(f"Не работает созранения событий в базу данных: {error}")
+        saved_event_ids = []
+    notifications=[]
     # Если получателей нет, ограничиваемся сохранением.
-    if not webhook_urls:
-        return {
-            "events": events,
-            "saved_event_ids": saved_event_ids,
-            "notifications": {
-                "sent": 0,
-                "failed": 0,
-            },
-            "error": None,
-        }
-    # Отправляем уведомления.
-    notification_result = await dispatch_alerts(
-        events=events,
-        webhook_urls=webhook_urls,
-    )
-    not_result = await dispatch_email_alerts(
-        events=events,
-    recipient_emails="zuzuz86zu@gmail.com",)
+    if webhook_urls:
+        try:
+            notifications.append(
+                await dispatch_alerts(events, list(webhook_urls))
+            )
+        except Exception as error:
+            print(f"dispatch_alerts упал: {error}")
+            notifications.append({"sent": 0, "failed": len(events)})
+    if email_recipients:
+        try:
+            notifications.append(
+                await dispatch_email_alerts(events, list(email_recipients))
+            )
+        except Exception as error:
+            print(f"dispatch_email_alerts упал: {error}")
+            notifications.append({"sent": 0, "failed": len(events)})
+
     return {
         "events": events,
         "saved_event_ids": saved_event_ids,
-        "notifications":[ notification_result, not_result ],
+        "notifications": notifications,
         "error": None,
     }
+#как адрес передает роутер?
