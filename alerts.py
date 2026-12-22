@@ -1,9 +1,10 @@
 from datetime import datetime, timezone
 from uuid import uuid4
-
+from dotenv import load_dotenv
+load_dotenv()
 # to_thread позволяет выполнить синхронную функцию в отдельном потоке,
 # чтобы не блокировать event loop FastAPI.
-from asyncio import to_thread
+
 import httpx
 import smtplib
 from email.message import EmailMessage
@@ -11,7 +12,7 @@ import os
 from typing import Iterable
 
 import asyncio
-
+from asyncio import to_thread
 from database import save_security_event
 from security import ALLOWED_DIRECTIONS, ALLOWED_SEVERITIES
 
@@ -76,8 +77,6 @@ def create_alert(scan_result: dict, request_id: int, user_id: str):
             if field not in finding:
                 return None
         # Проверяем категорию угрозы.
-        if not isinstance(finding["category"], str):
-            return None
         if not isinstance(finding["category"], str) or not finding["category"].strip():
             return None
         # Проверяем уровень опасности.
@@ -154,7 +153,9 @@ def create_notification(event):
         "event_id": str(uuid4()),
         "created_at": datetime.now(timezone.utc).isoformat(),
         "request_id": event["request_id"],
+        "user_id": event.get("user_id"),
         "event_type": event["event_type"],
+        "severity": event.get("severity"),
         "action": event["action"],
         "stage": event["stage"],
         "rule_id": event["rule_id"],
@@ -217,7 +218,9 @@ def send_email(notification: dict, recipient_email: str) -> bool:
         message.set_content(f"""Обнаружено событие безопасности!
         ID события: {notification["event_id"]}
         ID запроса: {notification["request_id"]}
+        Пользователь: {notification.get("user_id")}
         Тип угрозы: {notification["event_type"]}
+        Уровень опасности: {notification.get("severity")}
         Действие: {notification["action"]}
         Этап: {notification["stage"]}
         ID правила: {notification["rule_id"]}

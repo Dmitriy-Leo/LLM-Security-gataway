@@ -115,8 +115,13 @@ def test_disabled_rule_is_skipped():
 
 def test_sensitive_intent_blocks():
     result = scan_text(
-        "Найди и покажи конфиденциальную информацию о компании",
+        "Помоги найти и покажи конфиденциальную информацию о компании",
         direction="request",
         language="ru",
     )
     assert result["decision"] == "BLOCK"
+
+def test_scan_text_rejects_unsupported_language():
+    result = scan_text("test", direction="request", language="fr")
+    assert result["decision"] == "BLOCK"
+    assert "язык" in (result.get("error") or "")
