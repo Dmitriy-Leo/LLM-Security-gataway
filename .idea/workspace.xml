@@ -4,9 +4,12 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Работа со скрытой информацией">
+    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="разделение обработки файла и текста">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/security.py" beforeDir="false" afterPath="$PROJECT_DIR$/security.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/excel_masking.py" beforeDir="false" afterPath="$PROJECT_DIR$/excel_masking.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/file_masking.py" beforeDir="false" afterPath="$PROJECT_DIR$/file_masking.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/file_parser.py" beforeDir="false" afterPath="$PROJECT_DIR$/file_parser.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/word_masking.py" beforeDir="false" afterPath="$PROJECT_DIR$/word_masking.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -49,45 +52,47 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent">{
-  &quot;keyToString&quot;: {
-    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
-    &quot;Python tests.Python tests for alerts.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.Python tests for tests.test_Chat.test_chat_success.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.pytest for tests.test_email.test_send_real_email.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.pytest in C:/Users/Алина/PycharmProjects/LLM-Security-gataway/tests/test_email.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.pytest in test_alerts.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.pytest in test_email.py (1).executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.pytest in test_email.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python tests.pytest in test_security.py.executor&quot;: &quot;Run&quot;,
-    &quot;Python.alerts.executor&quot;: &quot;Run&quot;,
-    &quot;Python.database.executor&quot;: &quot;Run&quot;,
-    &quot;Python.security.executor&quot;: &quot;Run&quot;,
-    &quot;Python.test_email.executor&quot;: &quot;Run&quot;,
-    &quot;Python.test_email2.executor&quot;: &quot;Run&quot;,
-    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,
-    &quot;codeWithMe.voiceChat.enabledByDefault&quot;: &quot;false&quot;,
-    &quot;git-widget-placeholder&quot;: &quot;develop&quot;,
-    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
-    &quot;node.js.detected.package.jshint&quot;: &quot;true&quot;,
-    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
-    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
-    &quot;node.js.selected.package.jshint&quot;: &quot;&quot;,
-    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
-    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
-    &quot;python.packages.toolwindow.project.migrated.to.right.top.v2&quot;: &quot;true&quot;,
-    &quot;settings.editor.selected.configurable&quot;: &quot;Errors&quot;
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "ModuleVcsDetector.initialDetectionPerformed": "true",
+    "Python tests.Python tests for alerts.executor": "Run",
+    "Python tests.Python tests for tests.test_Chat.test_chat_success.executor": "Run",
+    "Python tests.pytest for tests.test_email.test_send_real_email.executor": "Run",
+    "Python tests.pytest in C:/Users/Алина/PycharmProjects/LLM-Security-gataway/tests/test_email.py.executor": "Run",
+    "Python tests.pytest in test_alerts.py.executor": "Run",
+    "Python tests.pytest in test_email.py (1).executor": "Run",
+    "Python tests.pytest in test_email.py.executor": "Run",
+    "Python tests.pytest in test_security.py.executor": "Run",
+    "Python.alerts.executor": "Run",
+    "Python.database.executor": "Run",
+    "Python.file_masking.executor": "Run",
+    "Python.file_parser.executor": "Run",
+    "Python.security.executor": "Run",
+    "Python.test_email.executor": "Run",
+    "Python.test_email2.executor": "Run",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
+    "codeWithMe.voiceChat.enabledByDefault": "false",
+    "git-widget-placeholder": "develop",
+    "node.js.detected.package.eslint": "true",
+    "node.js.detected.package.jshint": "true",
+    "node.js.detected.package.tslint": "true",
+    "node.js.selected.package.eslint": "(autodetect)",
+    "node.js.selected.package.jshint": "",
+    "node.js.selected.package.tslint": "(autodetect)",
+    "nodejs_package_manager_path": "npm",
+    "python.packages.toolwindow.project.migrated.to.right.top.v2": "true",
+    "settings.editor.selected.configurable": "Errors"
   }
-}</component>
+}]]></component>
   <component name="RecentsManager">
     <key name="MoveFile.RECENT_KEYS">
       <recent name="D:\Стажировка" />
     </key>
   </component>
-  <component name="RunManager" selected="Python.test_email">
+  <component name="RunManager">
     <configuration name="test_email" type="PythonConfigurationType" factoryName="Python">
       <module name="Стажировка" />
       <option name="ENV_FILES" value="" />
@@ -103,6 +108,7 @@
       <option name="IS_MODULE_SDK" value="false" />
       <option name="ADD_CONTENT_ROOTS" value="true" />
       <option name="ADD_SOURCE_ROOTS" value="true" />
+      <option name="DEBUG_JUST_MY_CODE" value="true" />
       <option name="RUN_TOOL" value="" />
       <option name="SCRIPT_NAME" value="$PROJECT_DIR$/tests/test_email.py" />
       <option name="PARAMETERS" value="" />
@@ -127,6 +133,7 @@
       <option name="IS_MODULE_SDK" value="true" />
       <option name="ADD_CONTENT_ROOTS" value="true" />
       <option name="ADD_SOURCE_ROOTS" value="true" />
+      <option name="DEBUG_JUST_MY_CODE" value="true" />
       <option name="RUN_TOOL" value="" />
       <option name="_new_keywords" value="&quot;&quot;" />
       <option name="_new_parameters" value="&quot;&quot;" />
@@ -149,6 +156,7 @@
       <option name="IS_MODULE_SDK" value="true" />
       <option name="ADD_CONTENT_ROOTS" value="true" />
       <option name="ADD_SOURCE_ROOTS" value="true" />
+      <option name="DEBUG_JUST_MY_CODE" value="true" />
       <option name="RUN_TOOL" value="" />
       <option name="_new_keywords" value="&quot;&quot;" />
       <option name="_new_parameters" value="&quot;&quot;" />
@@ -280,7 +288,15 @@
       <option name="project" value="LOCAL" />
       <updated>1797949055312</updated>
     </task>
-    <option name="localTasksCounter" value="13" />
+    <task id="LOCAL-00013" summary="разделение обработки файла и текста">
+      <option name="closed" value="true" />
+      <created>1797967589621</created>
+      <option name="number" value="00013" />
+      <option name="presentableId" value="LOCAL-00013" />
+      <option name="project" value="LOCAL" />
+      <updated>1797967589621</updated>
+    </task>
+    <option name="localTasksCounter" value="14" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -308,7 +324,8 @@
     <MESSAGE value="Доработка security: проверка на контекст" />
     <MESSAGE value="Обновил мейн и schemas под текущие настройки проекта" />
     <MESSAGE value="Работа со скрытой информацией" />
-    <option name="LAST_COMMIT_MESSAGE" value="Работа со скрытой информацией" />
+    <MESSAGE value="разделение обработки файла и текста" />
+    <option name="LAST_COMMIT_MESSAGE" value="разделение обработки файла и текста" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>

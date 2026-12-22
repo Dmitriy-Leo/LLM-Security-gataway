@@ -3,6 +3,7 @@ from openpyxl import Workbook
 from io import BytesIO
 from file_parser import FileParser, ExcelWord
 from masking import masking
+from openpyxl.drawing.image import Image as ExcelImage
 @dataclass
 class ExcelObl:
     cell: ExcelWord
@@ -11,7 +12,7 @@ class ExcelObl:
     marker: str
 class ExcelMasking:
     @staticmethod
-    def create_excel(cells):
+    def create_excel(cells,masked_images=None):
         workbook = Workbook()
         try:
             if cells:
@@ -30,6 +31,13 @@ class ExcelMasking:
                     value=cell.text
                 )
                 new_cell.data_type = "s"
+            if masked_images:
+                image_sheet = workbook.create_sheet("Изображения")
+                row = 1
+                for image_bytes in masked_images.values():
+                    image = ExcelImage(BytesIO(image_bytes))
+                    image_sheet.add_image(image, f"A{row}")
+                    row += int(image.height / 20) + 2
             with BytesIO() as output:
                 workbook.save(output)
                 return output.getvalue()

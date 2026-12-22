@@ -62,19 +62,43 @@ class FileMasking:
             elements = (rows, cells)
         elif extension == ".xlsx":
             cells = FileParser.read_excel_words(file_bytes)
+
             if cells is None:
                 raise FileMaskingError(
-                    f"Не удалось прочитать файл: {filename}"
+                    "Не удалось прочитать Excel"
                 )
             text = FileParser.build_excel_text(cells)
-            elements = cells
-        elif extension == ".docx":
-            elements = FileParser.read_word_elements(file_bytes)
-            if elements is None:
+            text_length = len(text)
+            images = FileParser.read_embedded_images(
+                file_bytes,
+                "xl/media/"
+            )
+            if images is None:
                 raise FileMaskingError(
-                    f"Не удалось прочитать файл: {filename}"
+                    "Не удалось прочитать изображения Excel"
                 )
-            text = FileParser.build_word_text(elements)
+            text = FileParser.build_document_text(text, images)
+            elements = (cells, images, text_length)
+        elif extension == ".docx":
+            word_elements = FileParser.read_word_elements(file_bytes)
+
+            if word_elements is None:
+                raise FileMaskingError(
+                    "Не удалось прочитать Word"
+                )
+            text = FileParser.build_word_text(word_elements)
+            text_length = len(text)
+
+            images = FileParser.read_embedded_images(
+                file_bytes,
+                "word/media/"
+            )
+            if images is None:
+                raise FileMaskingError(
+                    "Не удалось прочитать изображения Word"
+                )
+            text = FileParser.build_document_text(text, images)
+            elements = (word_elements, images, text_length)
         elif extension in (".png", ".jpg", ".jpeg"):
             words = FileParser.read_image_coord(file_bytes)
             if not words:
@@ -140,6 +164,29 @@ class FileMasking:
         return prompt_entities, file_entities
 
     @staticmethod
+    def mask_embedded_images(images, image_entities):
+        masked_images = {}
+        for image in images:
+            entities = image_entities[image.name]
+            regions = Image_masking.get_regions(
+                image.words,
+                entities
+            )
+            if regions is None:
+                raise FileMaskingError(
+                    "Не удалось определить области замены изображения"
+                )
+            masked_image = Image_masking.mask_image(
+                image.image_bytes,
+                regions
+            )
+            if masked_image is None:
+                raise FileMaskingError(
+                    "Не удалось замаскировать вложенное изображение"
+                )
+            masked_images[image.name] = masked_image
+        return masked_images
+    @staticmethod
     def apply_text_replacements(text, masked_entities):
         for item in sorted(
                 masked_entities,
@@ -151,6 +198,36 @@ class FileMasking:
             text = text[:start] + item.marker + text[end:]
         return text
 
+    @staticmethod
+    def split_document_entities(masked_entities, text_length, images):
+        document_entities = []
+        image_entities = {
+            image.name: [] for image in images
+        }
+        for masked_entity in masked_entities:
+            entity = masked_entity.entity
+            if entity.end <= text_length:
+                document_entities.append(masked_entity)
+                continue
+            for image in images:
+                if entity.start >= image.start and entity.end <= image.end:
+                    local_entity = replace(
+                        entity,
+                        start=entity.start - image.start,
+                        end=entity.end - image.start
+                    )
+                    local_masked_entity = MaskEntity(
+                        entity=local_entity,
+                        marker=masked_entity.marker
+                    )
+                    image_entities[image.name].append(
+                        local_masked_entity)
+                    break
+            else:
+                raise FileMaskingError(
+                        "Сущность пересекает границы частей документа"
+                    )
+        return document_entities, image_entities
     @staticmethod
     def create_file(filename, text, elements, masked_entities):
         extension = Path(filename).suffix.lower()
@@ -177,28 +254,58 @@ class FileMasking:
                 writer.writerows(rows)
                 return output.getvalue().encode("utf-8")
         elif extension == ".xlsx":
-            cells = elements
+            cells, images, text_length = elements
+
+            document_entities, image_entities = (
+                FileMasking.split_document_entities(
+                    masked_entities,
+                    text_length,
+                    images
+                )
+            )
             replacements = ExcelMasking.get_obl(
                 cells,
-                masked_entities
+                document_entities
             )
             if replacements is None:
                 raise FileMaskingError(
                     "Не удалось определить области замены Excel"
                 )
             ExcelMasking.apply_replacements(replacements)
-            return ExcelMasking.create_excel(cells)
+            masked_images = FileMasking.mask_embedded_images(
+                images,
+                image_entities
+            )
+            return ExcelMasking.create_excel(
+                cells,
+                masked_images
+            )
         elif extension == ".docx":
+            word_elements, images, text_length = elements
+            document_entities, image_entities = (
+                FileMasking.split_document_entities(
+                    masked_entities,
+                    text_length,
+                    images
+                )
+            )
             replacements = ExcelMasking.get_obl(
-                elements,
-                masked_entities
+                word_elements,
+                document_entities
             )
             if replacements is None:
                 raise FileMaskingError(
                     "Не удалось определить области замены Word"
                 )
             ExcelMasking.apply_replacements(replacements)
-            return WordMasking.create_word(elements)
+            masked_images = FileMasking.mask_embedded_images(
+                images,
+                image_entities
+            )
+            return WordMasking.create_word(
+                word_elements,
+                masked_images
+            )
         elif extension in (".png", ".jpg", ".jpeg"):
             image_bytes, words = elements
             regions = Image_masking.get_regions(
@@ -251,34 +358,35 @@ class FileMasking:
             patterns,
             ner_settings
     ):
-        extension = Path(filename).suffix.lower()
-        processors = {
-            ".txt": FileMasking.process_txt,
-            ".csv": FileMasking.process_csv,
-            ".docx": WordMasking.process_word,
-            ".xlsx": ExcelMasking.process_excel,
-            ".pdf": PDFMasking.process_pdf,
-            ".png": Image_masking.process_image,
-            ".jpg": Image_masking.process_image,
-            ".jpeg": Image_masking.process_image
-        }
-        processor = processors.get(extension)
-        if processor is None:
-            raise FileMaskingError("Неподдерживаемый формат файла")
         try:
-            result = processor(
-                file_bytes,
+            text, elements = FileMasking.prepare_file(
+                filename,
+                file_bytes
+            )
+            masking_result = masking(
+                text,
                 settings,
                 patterns,
                 ner_settings
             )
+            masked_bytes = FileMasking.create_file(
+                filename,
+                text,
+                elements,
+                masking_result.masked_entities
+            )
+            if not isinstance(masked_bytes, bytes):
+                raise FileMaskingError(
+                    "Не удалось собрать файл"
+                )
+        except FileMaskingError:
+            raise
         except Exception as e:
-            raise FileMaskingError("Ошибка обработки файла") from e
-        if result is None:
-            raise FileMaskingError("Обработка завершилась неудачно")
-        masked_bytes, masking_result = result
+            raise FileMaskingError(
+                "Ошибка обработки файла"
+            ) from e
+        extension = Path(filename).suffix.lower()
         output_extension = extension
-
         if extension in (".jpg", ".jpeg"):
             output_extension = ".png"
         output_filename = Path(filename).with_suffix(
@@ -293,5 +401,9 @@ class FileMasking:
             ".png": "image/png"
         }
         mime_type = mime_types[output_extension]
-        return masked_bytes, masking_result, output_filename, mime_type
-
+        return (
+            masked_bytes,
+            masking_result,
+            output_filename,
+            mime_type
+        )
