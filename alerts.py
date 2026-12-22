@@ -281,10 +281,7 @@ async def notify_scan_result(scan_result: dict,
         return {
             "events": [],
             "saved_event_ids": [],
-            "notifications": {
-                "sent": 0,
-                "failed": 0,
-            },
+            "notifications": [],
             "error": "Некорректный результат проверки",
         }
     # Сохраняем события в базу.
