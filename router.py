@@ -3,17 +3,18 @@ from time import perf_counter
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form
-
+from file_masking import FileMasking, FileMaskingError
 from schemas import ChatRequest, ChatResponse
 from llm import call_llm, LLMTimeout, LLMUnavailable, LLMConfigError
 from security import scan_text
-from masking import masking, restore_pii, PATTERNS
-from file_masking import FileMasking, FileMaskingError
+from masking import masking, restore_pii, PATTERNS, build_patterns, build_settings
 from database import (
     create_user,
     get_models,
     save_request,
     save_security_event,
+    get_masking_settings,
+    get_security_rule,
 )
 from alerts import create_alert, save_alerts_to_database
 
@@ -87,6 +88,34 @@ def _db_save_masking_event(request_id: int | None, masked_count: int) -> None:
         )
     except Exception:
         logger.exception("Не удалось сохранить событие маскирования")
+
+def _get_masking_config():
+    """
+    Загружает настройки и паттерны маскирования из БД.
+    При ошибке/пустой БД возвращает fallback: settings={}, patterns=PATTERNS.
+    ner_settings пока пустой (build_ner_settings в masking.py обращается к row.pattern,
+    которого нет в MaskingSetting — нужна правка участника 2).
+    """
+    settings = {}
+    patterns = PATTERNS
+    try:
+        masking_rows = get_masking_settings(enabled=None)
+        settings = build_settings(masking_rows)
+    except Exception:
+        logger.exception("Не удалось загрузить настройки маскирования из БД")
+        settings = {}
+
+    try:
+        security_rows = get_security_rule(enabled=None)
+        db_patterns = build_patterns(security_rows)
+        if db_patterns:
+            patterns = db_patterns
+    except Exception:
+        logger.exception("Не удалось загрузить паттерны маскирования из БД")
+        patterns = PATTERNS
+
+    ner_settings = {}
+    return settings, patterns, ner_settings
 
 
 async def _process_chat(
@@ -185,15 +214,16 @@ async def _process_chat(
 
     # 3. Маскировка (единый контекст якорей)
     sec_start = perf_counter()
+    settings, patterns, ner_settings = _get_masking_config()
     if file_text is not None:
         combined_raw, file_offset = FileMasking.combine_text(
             prompt, file_text
         )
         mask_res = masking(
             combined_raw,
-            settings={},
-            patterns=PATTERNS,
-            ner_settings={},
+            settings=settings,
+            patterns=patterns,
+            ner_settings=ner_settings,
         )
         prompt_entities, file_entities = FileMasking.split_entities(
             mask_res.masked_entities,
@@ -213,16 +243,15 @@ async def _process_chat(
     else:
         mask_res = masking(
             prompt,
-            settings={},
-            patterns=PATTERNS,
-            ner_settings={},
+            settings=settings,
+            patterns=patterns,
+            ner_settings=ner_settings,
         )
         combined_masked_text = mask_res.masked_text
         masked_bytes = None
     mapping = mask_res.mapping
     masked_count = mask_res.masked_count
     security_ms += (perf_counter() - sec_start) * 1000
-
     # 4. Проверка итогового (замаскированного) запроса
     sec_start = perf_counter()
     scan_combined = scan_text(combined_masked_text, direction="request")
