@@ -305,7 +305,10 @@ def normalize_value(entity_type: str, value: str, country=None):
     if entity_type == "BIRTH_DATE":
         try:
             normalized = value.replace("/", ".").replace("-", ".")
-            parsed_date = datetime.strptime(normalized, "%d.%m.%Y")
+            if len(normalized.split(".")[0]) == 4:
+                parsed_date = datetime.strptime(normalized, "%Y.%m.%d")
+            else:
+                parsed_date = datetime.strptime(normalized, "%d.%m.%Y")
             return parsed_date.strftime("%Y-%m-%d")
         except ValueError:
             return value
@@ -790,6 +793,29 @@ def detect_country_context(text, start, end):
     if len(countries) == 1:
         return next(iter(countries))
     return None
+def filter_ner_entities(entities):
+    person_stopwords = {
+        "passport",
+        "phone",
+        "email",
+        "name",
+        "address",
+        "паспорт",
+        "телефон",
+        "адрес",
+        "фио", "имя", "номер"
+    }
+
+    result = []
+
+    for entity in entities:
+        if (entity.entity_type == "PERSON"
+                and entity.value.strip().casefold() in person_stopwords):
+            continue
+
+        result.append(entity)
+
+    return result
 VALIDATORS = {
     "PHONE": validate_phone,
     "INN": validate_inn,
@@ -860,7 +886,12 @@ def detect_regex(text: str, patterns):
 @lru_cache(maxsize=1)
 def get_english_nlp():
     import spacy
-    return spacy.load("en_core_web_sm")
+    try:
+        return spacy.load("en_core_web_sm")
+    except OSError as exc:
+        raise RuntimeError(
+            "Английская NER модель не обнаружена"
+        ) from exc
 def detect_ner(text: str, check_lines=True):
     entities = []
     doc = Doc(text)
@@ -977,11 +1008,15 @@ def detect_ner_en(text: str):
     return entities
 def find_repeat_pers(text, entities):
     repeats=[]
+    processed_values = set()
     for entity in entities:
         if entity.entity_type != "PERSON":
             continue
         if "\n" in entity.value or "\r" in entity.value:
             continue
+        if entity.value in processed_values:
+            continue
+        processed_values.add(entity.value)
         escaped_value = re.escape(entity.value)
         pattern = r"(?<!\w)" + escaped_value + r"(?!\w)"
         for match in re.finditer(pattern, text):
@@ -1053,6 +1088,9 @@ def edin_entities(text, regex_entities, ner_entities):
             continue
         if entity.end <= previous.end:
             continue
+        if get_entity_priority(text, entity) > get_entity_priority(text, previous):
+            previous.entity_type = entity.entity_type
+            previous.country = entity.country
         previous.end = entity.end
         previous.value = text[previous.start:previous.end]
         previous.source = "MERGED"
@@ -1123,8 +1161,24 @@ def filter_entities(entities, settings):
     return result
 def masking(text, settings,patterns, ner_settings):
     regex_entities = detect_regex(text,patterns)
-    ner_entities = detect_ner(text)
-    ner_entities.extend(detect_ner_en(text))
+    ner_categories = {
+        "PERSON", "WORKPLACE", "BIRTH_PLACE", "ADDRESS"
+    }
+    ner_entities = []
+    if any(
+            settings.get(category, True)
+            and ner_settings.get(category, True)
+            for category in ner_categories
+    ):
+        ner_entities = detect_ner(text)
+        ner_entities.extend(detect_ner_en(text))
+    for entity in ner_entities:
+        cleaned_value = entity.value.rstrip(".,;:!?")
+
+        if cleaned_value and cleaned_value != entity.value:
+            entity.end -= len(entity.value) - len(cleaned_value)
+            entity.value = cleaned_value
+    ner_entities = filter_ner_entities(ner_entities)
     repeated_persons = find_repeat_pers(text, ner_entities)
     ner_entities.extend(repeated_persons)
     regex_entities = filter_entities(regex_entities, settings)

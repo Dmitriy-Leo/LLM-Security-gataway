@@ -169,6 +169,10 @@ class FileMasking:
     def mask_embedded_images(images, image_entities):
         masked_images = {}
         for image in images:
+            if not image.words:
+                raise FileMaskingError(
+                    "Не удалось распознать текст вложенного изображения"
+                )
             entities = image_entities[image.name]
             regions = Image_masking.get_regions(
                 image.words,
@@ -377,7 +381,7 @@ class FileMasking:
                 elements,
                 masking_result.masked_entities
             )
-            if not isinstance(masked_bytes, bytes):
+            if not isinstance(masked_bytes, bytes) or not masked_bytes:
                 raise FileMaskingError(
                     "Не удалось собрать файл"
                 )
