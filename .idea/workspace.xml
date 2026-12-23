@@ -4,11 +4,10 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="feat(router): switch to FileMasking prepare/combine/split/create contract">
-      <change afterPath="$PROJECT_DIR$/tests/conftest.py" afterDir="false" />
+    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="feat(router): интеграция БД, событий безопасности и нового контракта FileMasking&#10;&#10;- router.py: запросы сохраняются через save_request (allowed/blocked/error),&#10;  события — через create_alert/save_alerts_to_database, события маскирования —&#10;  save_security_event(MASKING/masked/request)&#10;- ошибки LLM (502/504/500) сохраняются со статусом error перед HTTPException&#10;- файлы обрабатываются через FileMasking.prepare_file/combine_text/&#10;  split_entities/create_file; masked_bytes формируется, но в LLM не уходит&#10;- main.py: в lifespan добавлено создание моделей gpt/llama (provider openrouter)&#10;- tests/conftest.py: autouse-фикстура с временной SQLite на каждый тест&#10;  (подмена database.engine/SessionLocal, init_db)">
+      <change afterPath="$PROJECT_DIR$/tests/test_chat_file.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/main.py" beforeDir="false" afterPath="$PROJECT_DIR$/main.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/router.py" beforeDir="false" afterPath="$PROJECT_DIR$/router.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/requirements.txt" beforeDir="false" afterPath="$PROJECT_DIR$/requirements.txt" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -294,7 +293,15 @@
       <option name="project" value="LOCAL" />
       <updated>1797982241495</updated>
     </task>
-    <option name="localTasksCounter" value="14" />
+    <task id="LOCAL-00014" summary="feat(router): интеграция БД, событий безопасности и нового контракта FileMasking&#10;&#10;- router.py: запросы сохраняются через save_request (allowed/blocked/error),&#10;  события — через create_alert/save_alerts_to_database, события маскирования —&#10;  save_security_event(MASKING/masked/request)&#10;- ошибки LLM (502/504/500) сохраняются со статусом error перед HTTPException&#10;- файлы обрабатываются через FileMasking.prepare_file/combine_text/&#10;  split_entities/create_file; masked_bytes формируется, но в LLM не уходит&#10;- main.py: в lifespan добавлено создание моделей gpt/llama (provider openrouter)&#10;- tests/conftest.py: autouse-фикстура с временной SQLite на каждый тест&#10;  (подмена database.engine/SessionLocal, init_db)">
+      <option name="closed" value="true" />
+      <created>1797983498382</created>
+      <option name="number" value="00014" />
+      <option name="presentableId" value="LOCAL-00014" />
+      <option name="project" value="LOCAL" />
+      <updated>1797983498382</updated>
+    </task>
+    <option name="localTasksCounter" value="15" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -323,7 +330,8 @@
     <MESSAGE value="Обновил мейн и schemas под текущие настройки проекта" />
     <MESSAGE value="Работа со скрытой информацией" />
     <MESSAGE value="feat(router): switch to FileMasking prepare/combine/split/create contract" />
-    <option name="LAST_COMMIT_MESSAGE" value="feat(router): switch to FileMasking prepare/combine/split/create contract" />
+    <MESSAGE value="feat(router): интеграция БД, событий безопасности и нового контракта FileMasking&#10;&#10;- router.py: запросы сохраняются через save_request (allowed/blocked/error),&#10;  события — через create_alert/save_alerts_to_database, события маскирования —&#10;  save_security_event(MASKING/masked/request)&#10;- ошибки LLM (502/504/500) сохраняются со статусом error перед HTTPException&#10;- файлы обрабатываются через FileMasking.prepare_file/combine_text/&#10;  split_entities/create_file; masked_bytes формируется, но в LLM не уходит&#10;- main.py: в lifespan добавлено создание моделей gpt/llama (provider openrouter)&#10;- tests/conftest.py: autouse-фикстура с временной SQLite на каждый тест&#10;  (подмена database.engine/SessionLocal, init_db)" />
+    <option name="LAST_COMMIT_MESSAGE" value="feat(router): интеграция БД, событий безопасности и нового контракта FileMasking&#10;&#10;- router.py: запросы сохраняются через save_request (allowed/blocked/error),&#10;  события — через create_alert/save_alerts_to_database, события маскирования —&#10;  save_security_event(MASKING/masked/request)&#10;- ошибки LLM (502/504/500) сохраняются со статусом error перед HTTPException&#10;- файлы обрабатываются через FileMasking.prepare_file/combine_text/&#10;  split_entities/create_file; masked_bytes формируется, но в LLM не уходит&#10;- main.py: в lifespan добавлено создание моделей gpt/llama (provider openrouter)&#10;- tests/conftest.py: autouse-фикстура с временной SQLite на каждый тест&#10;  (подмена database.engine/SessionLocal, init_db)" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
