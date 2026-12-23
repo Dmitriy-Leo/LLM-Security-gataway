@@ -46,5 +46,8 @@ def test_masked_prompt_sent_to_llm():
 
     assert r.status_code == 200
     mock_mask.assert_called_once()
-    mock_llm.assert_awaited_once_with("openrouter", "openrouter/free", "sk-test", "hi [EMAIL_1]")
+    mock_llm.assert_awaited_once_with(
+        "openrouter", "openrouter/free", "sk-test", "hi [EMAIL_1]",
+        file_bytes=None, filename=None,
+    )
     mock_restore.assert_called_once_with("ok", {"[EMAIL_1]": "a@b.com"})
