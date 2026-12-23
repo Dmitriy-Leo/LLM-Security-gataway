@@ -471,6 +471,9 @@ def load_active_rules() -> list[dict]:
     for db_rule in all_rules:
         if not getattr(db_rule, "enabled", False):
             continue
+
+        if db_rule.parameters.get("type") == "masking_regex":
+            continue
         try:
             active_rules.append(convert_db_rule(db_rule))
         except ValueError as error:
