@@ -317,3 +317,51 @@ async def notify_scan_result(scan_result: dict,
         "notifications": notifications,
         "error": None,
     }
+def get_telegram_config() -> tuple[str, str]:
+    """Читает токен и chat_id из окружения."""
+    return (
+        os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
+        os.getenv("TELEGRAM_CHAT_ID", "").strip(),
+    )
+
+async def send_telegram(notification: dict, bot_token: str, chat_id: str) -> bool:
+    """Отправляет одно уведомление в Telegram через Bot API."""
+    text = (
+        f"🚨 Событие безопасности\n"
+        f"ID запроса: {notification['request_id']}\n"
+        f"Пользователь: {notification.get('user_id') or '—'}\n"
+        f"Тип: {notification['event_type']}\n"
+        f"Уровень: {notification.get('severity') or '—'}\n"
+        f"Действие: {notification['action']}\n"
+        f"Этап: {notification['stage']}\n"
+        f"Время: {notification['created_at']}"
+    )
+    url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            response = await client.post(url, json={
+                "chat_id": chat_id,
+                "text": text,
+            })
+            response.raise_for_status()
+        return True
+    except httpx.HTTPError as error:
+        print(f"Telegram failed: {error}")
+        return False
+
+
+async def dispatch_telegram_alerts(events: list[dict], bot_token: str, chat_id: str) -> dict[str, int]:
+    """Отправляет все события в один Telegram чат (параллельно)."""
+    if not events or not bot_token or not chat_id:
+        return {"sent": 0, "failed": 0}
+    tasks = []
+    for event in events:
+        notification = create_notification(event)
+        if notification is None:
+            continue
+        tasks.append(send_telegram(notification, bot_token, chat_id))
+    if not tasks:
+        return {"sent": 0, "failed": 0}
+    results = await asyncio.gather(*tasks)
+    sent = sum(1 for r in results if r)
+    return {"sent": sent, "failed": len(results) - sent}

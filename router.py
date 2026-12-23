@@ -1,4 +1,5 @@
 import logging
+import os
 from time import perf_counter
 from pathlib import Path
 
@@ -16,7 +17,13 @@ from database import (
     get_masking_settings,
     get_security_rule,
 )
-from alerts import create_alert, save_alerts_to_database
+from alerts import (
+    create_alert,
+    save_alerts_to_database,
+    notify_scan_result,
+    dispatch_telegram_alerts,
+    get_telegram_config,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +124,47 @@ def _get_masking_config():
     ner_settings = {}
     return settings, patterns, ner_settings
 
+#Читаем адреса получателей уведомления
+def _get_alert_emails() -> list[str]:
+    raw = os.getenv("ALERT_EMAILS", "")
+    return [e.strip() for e in raw.split(",") if e.strip()]
+
+#Получаем id модели из бд
+def _resolve_model_id(model_name: str) -> int | None:
+    models = get_models(name=model_name, enabled=True)
+    if not models:
+        models = get_models(enabled=True)
+    return models[0].id if models else None
+
+async def _notify_blocked(scan_result: dict, request_id: int | None, user_id: str,) -> None:
+    """
+    Отправляет уведомления при блокировке: email (+ webhook, если появится URL) и Telegram.
+    Существующий notify_scan_result сам сохраняет события в БД, поэтому
+    _db_save_events для этого результата вызывать больше не нужно.
+    """
+    if not scan_result or scan_result.get("decision") != "BLOCK":
+        return
+    # 1. Email
+    if request_id is not None:
+        try:
+            await notify_scan_result(
+                scan_result=scan_result,
+                request_id=request_id,
+                user_id=user_id,
+                email_recipients=_get_alert_emails() or None,
+                webhook_urls=None,
+            )
+        except Exception:
+            logger.exception("notify_scan_result упал")
+    # 2. Telegram — независимо от БД и email
+    bot_token, chat_id = get_telegram_config()
+    if bot_token and chat_id:
+        try:
+            events = create_alert(scan_result, request_id or 1, user_id)
+            if events:
+                await dispatch_telegram_alerts(events, bot_token, chat_id)
+        except Exception:
+            logger.exception("dispatch_telegram_alerts упал")
 
 async def _process_chat(
     user_id: str,
@@ -146,11 +194,17 @@ async def _process_chat(
 
     if scan_req.get("blocked"):
         latency_ms = (perf_counter() - total_start) * 1000
+        model_id = _resolve_model_id(model)
         request_id = _db_save_request(
-            user_id, model_id, "blocked",
-            latency_ms, security_ms, None, has_file,
+            user_id=user_id,
+            model_id=model_id,
+            status="blocked",
+            latency_ms=latency_ms,
+            security_ms=security_ms,
+            llm_ms=None,
+            has_file=bool(filename),
         )
-        _db_save_events(scan_req, request_id, user_id)
+        await _notify_blocked(scan_req, request_id, user_id)
         return ChatResponse(
             answer="Запрос заблокирован системой безопасности",
             model=model,
@@ -202,7 +256,7 @@ async def _process_chat(
                 user_id, model_id, "blocked",
                 latency_ms, security_ms, None, has_file,
             )
-            _db_save_events(scan_file, request_id, user_id)
+            await _notify_blocked(scan_file, request_id, user_id)
             return ChatResponse(
                 answer="Содержимое файла заблокировано системой безопасности",
                 model=model,
@@ -263,8 +317,8 @@ async def _process_chat(
             user_id, model_id, "blocked",
             latency_ms, security_ms, None, has_file,
         )
-        _db_save_events(scan_combined, request_id, user_id)
         _db_save_masking_event(request_id, masked_count)
+        await _notify_blocked(scan_combined, request_id, user_id)
         return ChatResponse(
             answer="Запрос заблокирован системой безопасности",
             model=model,
@@ -341,7 +395,7 @@ async def _process_chat(
     )
     _db_save_events(scan_combined, request_id, user_id)
     if blocked:
-        _db_save_events(scan_resp, request_id, user_id)
+        await _notify_blocked(scan_resp, request_id, user_id)
     _db_save_masking_event(request_id, masked_count)
 
     return ChatResponse(

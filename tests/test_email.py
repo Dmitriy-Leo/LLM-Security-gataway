@@ -32,18 +32,19 @@ def test_send_email_calls_smtp(mock_smtp, monkeypatch):
     server.login.assert_called_once_with("a@b.c", "pwd")
     server.send_message.assert_called_once()
 
-@pytest.mark.parametrize(
-    "recipient_email",
-    [
-        "zuzuz86zu@gmail.com",
-    ],
-)
-def test_send_real_email(recipient_email, monkeypatch):
+
+def test_send_real_email(monkeypatch):
     """Реальная отправка письма через Gmail SMTP на указанный адрес."""
     sender_email = os.getenv("EMAIL_ADDRESS")
     sender_password = os.getenv("EMAIL_PASSWORD")
     assert sender_email, "Не задан EMAIL_ADDRESS"
     assert sender_password, "Не задан EMAIL_PASSWORD"
+    raw_recipients = os.getenv("ALERT_EMAILS", "")
+    recipients = [e.strip() for e in raw_recipients.split(",") if e.strip()]
+    assert recipients, (
+        "Не задан ALERT_EMAILS — укажите адреса через запятую, "
+        "например: ALERT_EMAILS=user1@example.com,user2@example.com"
+    )
     monkeypatch.setenv("SMTP_HOST", "smtp.gmail.com")
     monkeypatch.setenv("SMTP_PORT", "465")
     monkeypatch.setenv("SMTP_USE_TLS", "true")
@@ -59,5 +60,8 @@ def test_send_real_email(recipient_email, monkeypatch):
         "stage": "request",
         "rule_id": 1,
     }
-    result = alerts.send_email(notification, recipient_email)
-    assert result is True, f"Не удалось отправить письмо на {recipient_email}"
+    for recipient_email in recipients:
+        result = alerts.send_email(notification, recipient_email)
+        assert result is True, (
+            f"Не удалось отправить письмо на {recipient_email}"
+        )
