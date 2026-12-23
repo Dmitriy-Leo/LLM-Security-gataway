@@ -16,7 +16,7 @@ async def lifespan(app: FastAPI):
     init_masking_rules()
     init_masking_settings()
     create_model("gpt", "openrouter")
-    create_model("llama", "openrouter")
+    create_model("llama", "gigachat")
     yield
 
 

@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from math import isfinite
 from sqlalchemy.exc import IntegrityError
-
+import os
 import json
 
 
@@ -50,7 +50,9 @@ def _validate_parameters(parameters):
 
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "gateway.db"
+DB_PATH = Path(
+    os.getenv("VEIL_DB_PATH", str(BASE_DIR / "gateway.db"))
+).resolve()
 DATABASE_URL = f"sqlite:///{DB_PATH.as_posix()}"
 
 
@@ -501,6 +503,37 @@ def update_masking_setting(setting_id, enabled=None, method=None):
             raise ValueError("Нарушение целостности базы данных") from error
         return True
 
+def update_masking_category(category, enabled):
+    if not isinstance(category, str) or not category.strip():
+        raise ValueError("Некорректная категория маскирования")
+
+    if not isinstance(enabled, bool):
+        raise ValueError("enabled должен быть логическим значением")
+
+    with SessionLocal() as session:
+        statement = select(MaskingSetting).where(
+            MaskingSetting.category == category
+        )
+
+        settings = session.scalars(statement).all()
+
+        if not settings:
+            return False
+
+        try:
+            for setting in settings:
+                setting.enabled = enabled
+
+            session.commit()
+
+        except IntegrityError as error:
+            session.rollback()
+
+            raise ValueError(
+                "Нарушение целостности базы данных"
+            ) from error
+
+        return True
 
 def init_db():
     Base.metadata.create_all(bind=engine)
