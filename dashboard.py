@@ -10,7 +10,14 @@ from database import (
     get_security_rule,
     update_security_rule,
     get_models,
-    update_model_status
+    update_model_status,
+    register_user,
+    login_user,
+    get_user_by_session,
+    revoke_session,
+    create_user_connection,
+    get_user_connections,
+    update_user_connection
 )
 
 from stats import (
@@ -30,13 +37,79 @@ st.set_page_config(
 
 init_db()
 
+
+def show_auth_page():
+    st.title("VEIL")
+    st.caption("Безопасное взаимодействие с искусственным интеллектом")
+
+    login_tab, register_tab = st.tabs([
+        "Вход",
+        "Регистрация"
+    ])
+
+    with login_tab:
+        with st.form("login_form", clear_on_submit=True):
+            username = st.text_input("Логин")
+            password = st.text_input("Пароль", type="password")
+
+            submitted = st.form_submit_button("Войти")
+
+            if submitted:
+                token = login_user(username, password)
+
+                if token is None:
+                    st.error("Неверный логин или пароль")
+                else:
+                    st.session_state["session_token"] = token
+                    st.rerun()
+
+    with register_tab:
+        with st.form("register_form", clear_on_submit=True):
+            username = st.text_input("Имя пользователя")
+            password = st.text_input("Пароль", type="password")
+            confirm_password = st.text_input(
+                "Повторите пароль",
+                type="password"
+            )
+
+            submitted = st.form_submit_button("Зарегистрироваться")
+
+            if submitted:
+                if password != confirm_password:
+                    st.error("Пароли не совпадают")
+                else:
+                    try:
+                        register_user(username, password)
+                        st.success("Регистрация успешна. Теперь войдите в аккаунт.")
+                    except ValueError as error:
+                        st.error(str(error))
+
+
+
+session_token = st.session_state.get("session_token")
+
+current_user = get_user_by_session(session_token)
+
+if current_user is None:
+    if session_token is not None:
+        st.session_state.clear()
+
+    show_auth_page()
+    st.stop()
+
+
 st.sidebar.title("VEIL")
 st.sidebar.caption("Protect the data. Preserve the meaning.")
 if DB_PATH.name == "gateway_demo.db":
     st.sidebar.warning("Демонстрационный режим")
+pages = ["Главная", "Мои модели", "Чат"]
+
+if current_user["role"] == "admin":
+    pages.extend(["Статистика", "Безопасность"])
+
 page = st.sidebar.radio(
     "Навигация",
-    ["Главная", "Чат", "Статистика", "Безопасность"],
+    pages,
     key="page"
 )
 
@@ -129,29 +202,22 @@ def show_chat():
             provider="openrouter",
             enabled=True
         )
-
         model_names = []
-
         for model in models:
             if model.name in ("gpt", "llama"):
                 model_names.append(model.name)
-
-
         selected_model = st.selectbox(
             "Языковая модель",
             model_names,
             disabled=not model_names
         )
-
         if not model_names:
             st.warning("Нет доступных языковых моделей")
-
         st.button(
             "Новый диалог",
             on_click=clear_chat,
             icon=":material/add:"
         )
-
     # Ввод сообщения и прикрепление файлов
     prompt = st.chat_input(
         "Введите сообщение...",
@@ -915,8 +981,149 @@ def show_security():
     with tab4:
         show_model_settings()
 
+
+def show_my_models():
+    st.title("Мои модели")
+
+    with st.expander("Добавить подключение"):
+        with st.form("add_connection", clear_on_submit=True):
+
+            connection_name = st.text_input(
+                "Название подключения"
+            )
+
+            provider = st.selectbox(
+                "Провайдер",
+                ["openrouter", "gigachat"]
+            )
+
+            provider_model = st.text_input(
+                "Идентификатор модели",
+                placeholder="openrouter/free"
+            )
+
+            api_key = st.text_input(
+                "API-ключ",
+                type="password"
+            )
+
+            submitted = st.form_submit_button("Добавить")
+
+            if submitted:
+                try:
+                    create_user_connection(
+                        user_id=current_user["user_id"],
+                        connection_name=connection_name,
+                        provider=provider,
+                        provider_model=provider_model,
+                        api_key=api_key
+                    )
+
+                    st.success("Подключение успешно добавлено")
+
+                except ValueError as error:
+                    st.error(str(error))
+
+    st.divider()
+
+    connections = get_user_connections(
+        current_user["user_id"]
+    )
+
+    if not connections:
+        st.info("У вас пока нет подключений")
+
+    for connection in connections:
+        with st.container(border=True):
+
+            connection_id = connection["connection_id"]
+
+            st.subheader(connection["connection_name"])
+
+            st.caption(
+                f'{connection["provider"]} / '
+                f'{connection["provider_model"]}'
+            )
+
+            if not connection["model_enabled"]:
+                st.error("Модель отключена администратором")
+
+            elif connection["enabled"]:
+                st.success("Подключение включено")
+
+            else:
+                st.warning("Подключение отключено")
+
+            button_label = (
+                "Отключить" if connection["enabled"]
+                else "Включить"
+            )
+
+            if st.button(
+                button_label,
+                key=f"toggle_connection_{connection_id}"
+            ):
+                try:
+                    updated = update_user_connection(
+                        user_id=current_user["user_id"],
+                        connection_id=connection_id,
+                        enabled=not connection["enabled"]
+                    )
+
+                    if updated:
+                        st.rerun()
+                    else:
+                        st.error("Подключение не найдено")
+
+                except ValueError as error:
+                    st.error(str(error))
+
+            with st.expander("Редактировать"):
+                with st.form(
+                    f"edit_connection_{connection_id}",
+                    clear_on_submit=True
+                ):
+
+                    new_name = st.text_input(
+                        "Название подключения",
+                        value=connection["connection_name"],
+                        key=f"edit_name_{connection_id}"
+                    )
+
+                    new_api_key = st.text_input(
+                        "Новый API-ключ",
+                        type="password",
+                        placeholder="Оставьте пустым, чтобы не менять ключ",
+                        help="Для OpenRouter — API Key. Для GigaChat — Authorization Key.",
+                        key=f"edit_key_{connection_id}"
+                    )
+
+                    submitted = st.form_submit_button("Сохранить")
+
+                    if submitted:
+                        try:
+                            updated = update_user_connection(
+                                user_id=current_user["user_id"],
+                                connection_id=connection_id,
+                                connection_name=new_name,
+                                api_key=new_api_key
+                                if new_api_key.strip() else None
+                            )
+
+                            if updated:
+                                st.rerun()
+                            else:
+                                st.error("Подключение не найдено")
+
+                        except ValueError as error:
+                            st.error(str(error))
+
+
 if page == "Главная":
     show_home()
+
+elif page == "Мои модели":
+    show_my_models()
 
 elif page == "Чат":
     show_chat()

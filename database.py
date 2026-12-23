@@ -398,7 +398,7 @@ def create_user_connection(
     if not isinstance(connection_name, str) or not connection_name.strip():
         raise ValueError("Некорректное название подключения")
 
-    if not isinstance(provider, str) or provider.strip().lower() != "openrouter":
+    if not isinstance(provider, str) or provider.strip().lower() not in ("openrouter", "gigachat"):
         raise ValueError("Неподдерживаемый провайдер")
 
     if not isinstance(provider_model, str) or not provider_model.strip():
@@ -593,7 +593,7 @@ def get_connection_for_llm(user_id, connection_id):
             "api_key": api_key
         }
 
-    
+
 # ==============================ТАБЛИЦА МОДЕЛЕЙ===========================================
 
 
