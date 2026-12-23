@@ -2,9 +2,8 @@ from masking import PATTERNS
 from database import create_security_rule, create_masking_setting, init_db
 def init_masking_rules():
     for category, rules in PATTERNS.items():
-        for i in range(len(rules)):
-            rule = rules[i]
-            name = "masking_regex_" + category + "_" + str(i + 1)
+            for i, rule in enumerate(rules, start=1):
+                name = f"masking_regex_{category}_{i}"
             parameters = {
                 "type": "masking_regex",
                 "category": category,

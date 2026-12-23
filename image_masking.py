@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from file_parser import OCRWord
 from file_parser import FileParser
 from masking import masking
+
 @dataclass
 class ImageObl:
     words: list [OCRWord]
@@ -46,10 +47,13 @@ class Image_masking:
         padding = 2
         font_size = height
         while font_size > 0:
-            font = ImageFont.truetype(
-                "arial.ttf",
-                size=font_size
-            )
+            try:
+                font = ImageFont.truetype(
+                    "arial.ttf",
+                    size=font_size
+                )
+            except OSError:
+                font = ImageFont.load_default(size=font_size)
             bbox = draw.textbbox(
                 (0, 0),
                 marker,

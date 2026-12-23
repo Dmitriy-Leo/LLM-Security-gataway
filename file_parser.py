@@ -1,5 +1,5 @@
 import csv
-
+from PIL import Image
 from masking import MaskEntity
 from dataclasses import replace
 from dataclasses import dataclass
@@ -20,6 +20,10 @@ import os
 import subprocess
 # доступ к файлам через оперативную память, чтобы ПДн не оставить на диске
 TESSERACT_PATH = os.getenv("TESSERACT_PATH", "tesseract")
+MAX_PDF_PAGES = 30
+MAX_PAGE_PIXELS = 20000000
+MAX_UNCOMPRESSED_SIZE = 100 * 1024 * 1024
+MAX_IMAGE_PIXELS = 20000000
 @dataclass
 class OCRWord:
     page_num: int
@@ -65,6 +69,24 @@ class WordEl:
     end: int = 0 #начало и конец в общем тексте
 class FileParser:
     @staticmethod
+    def validate_archive(file_bytes):
+        try:
+            with ZipFile(BytesIO(file_bytes)) as archive:
+                total_size = 0
+
+                for file in archive.infolist():
+                    total_size += file.file_size
+
+                    if total_size > MAX_UNCOMPRESSED_SIZE:
+                        print("Превышен допустимый размер архива")
+                        return False
+
+                return True
+
+        except BadZipFile:
+            print("Некорректный архив")
+            return False
+    @staticmethod
     def read_txt(file_bytes: bytes):
         try:
             text = file_bytes.decode("utf-8")
@@ -90,6 +112,8 @@ class FileParser:
 
     @staticmethod
     def read_docx(file_bytes: bytes):
+        if not FileParser.validate_archive(file_bytes):
+            return None
         try:
             text = ""
             document = Document(BytesIO(file_bytes))
@@ -120,6 +144,8 @@ class FileParser:
 
     @staticmethod
     def read_excel(file_bytes: bytes):
+        if not FileParser.validate_archive(file_bytes):
+            return None
         text = ""
         workbook = None
         try:
@@ -161,8 +187,16 @@ class FileParser:
                 if(document.needs_pass):
                     print("Требуется пароль")
                     return None
+                if len(document) > MAX_PDF_PAGES:
+                    print("Превышено допустимое количество страниц PDF")
+                    return None
                 for page in document:
                     text+=page.get_text()+"\n"
+                    width = math.ceil(page.rect.width * 300 / 72)
+                    height = math.ceil(page.rect.height * 300 / 72)
+                    if width * height > MAX_PAGE_PIXELS:
+                        print("Превышен допустимый размер страницы PDF")
+                        return None
                     pixmap = page.get_pixmap(dpi=300)
                     image_bytes = pixmap.tobytes("png")
                     image_text = FileParser.read_image(image_bytes)
@@ -198,7 +232,22 @@ class FileParser:
         return parser(file_bytes)
 
     @staticmethod
+    def validate_image(image_bytes):
+        try:
+            with Image.open(BytesIO(image_bytes)) as image:
+                width, height = image.size
+                if width * height > MAX_IMAGE_PIXELS:
+                    print("Превышен допустимый размер изображения")
+                    return False
+                return True
+        except (OSError, Image.DecompressionBombError):
+            print("Некорректное или слишком большое изображение")
+            return False
+
+    @staticmethod
     def read_image(image_bytes: bytes):
+        if not FileParser.validate_image(image_bytes):
+            return None
         try:
             result = subprocess.run(
                 [
@@ -229,6 +278,8 @@ class FileParser:
 
     @staticmethod
     def read_embedded_images(file_bytes, media_path):
+        if not FileParser.validate_archive(file_bytes):
+            return None
         images = []
         try:
             with ZipFile(BytesIO(file_bytes)) as archive:
@@ -257,6 +308,8 @@ class FileParser:
     @staticmethod
     def read_image_coord( image_bytes: bytes,
     language: str = "eng+rus"):
+        if not FileParser.validate_image(image_bytes):
+            return None
         try:
             result = subprocess.run(
                 [
@@ -284,6 +337,9 @@ class FileParser:
             for row in reader:
                 if row["level"] != "5":
                     continue
+                if row["text"] is None:
+                    print("Некорректный результат OCR")
+                    return None
                 if not row["text"].strip():
                     continue
                 word = OCRWord(
@@ -358,6 +414,8 @@ class FileParser:
 
     @staticmethod
     def read_excel_words(file_bytes: bytes):
+        if not FileParser.validate_archive(file_bytes):
+            return None
         cells = []
         workbook = None
         try:
@@ -435,6 +493,8 @@ class FileParser:
 
     @staticmethod
     def read_word_elements(file_bytes: bytes):
+        if not FileParser.validate_archive(file_bytes):
+            return None
         elements = []
         try:
             document = Document(BytesIO(file_bytes))
@@ -484,7 +544,15 @@ class FileParser:
                 if (document.needs_pass):
                     print("Требуется пароль")
                     return None
+                if len(document) > MAX_PDF_PAGES:
+                    print("Превышено допустимое количество страниц PDF")
+                    return None
                 for page in document:
+                    width = math.ceil(page.rect.width * 300 / 72)
+                    height = math.ceil(page.rect.height * 300 / 72)
+                    if width * height > MAX_PAGE_PIXELS:
+                        print("Превышен допустимый размер страницы PDF")
+                        return None
                     pixmap = page.get_pixmap(dpi=300)
                     image_bytes = pixmap.tobytes("png")
                     pages.append(image_bytes)
@@ -499,8 +567,9 @@ class FileParser:
     def read_pdf_words(pages):
         words=[]
         for page_index, page in enumerate(pages):
-            raspoznan=FileParser.read_image_coord(page)
-            if raspoznan is None:
+            raspoznan = FileParser.read_image_coord(page)
+            if not raspoznan:
+                print("Не удалось распознать текст страницы PDF")
                 return None
             for word in raspoznan:
                 pdf_word = PDFWord(
