@@ -15,9 +15,6 @@ async def lifespan(app: FastAPI):
     initialize_security_rules()
     init_masking_rules()
     init_masking_settings()
-    create_model("gpt", "openrouter")
-    create_model("llama", "gigachat")
-    create_user("veil-demo", "Veil Demo")
     yield
 
 

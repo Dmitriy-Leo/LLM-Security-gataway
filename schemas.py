@@ -3,8 +3,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ChatRequest(BaseModel):
-    user_id: str = Field(min_length=1)
-    model: Literal["gpt", "llama"]
+    connection_id: int = Field(gt=0)
     prompt: str = Field(min_length=1)
 
     model_config = ConfigDict(extra="forbid")
@@ -16,6 +15,7 @@ class ChatRequest(BaseModel):
         if not stripped:
             raise ValueError("prompt must not be blank")
         return stripped
+
 
 
 class ChatResponse(BaseModel):

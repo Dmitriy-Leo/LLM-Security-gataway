@@ -132,9 +132,7 @@ async def _call_openai_compatible(url: str, api_key: str, provider_model: str, p
         raise LLMUnavailable("LLM is unreachable") from exc
 
     if response.status_code >= 400:
-        raise LLMUnavailable(
-            f"LLM returned {response.status_code}: {response.text[:300]}"
-        )
+        raise LLMUnavailable(f"LLM returned {response.status_code}")
 
     data = response.json()
     try:
@@ -143,16 +141,16 @@ async def _call_openai_compatible(url: str, api_key: str, provider_model: str, p
         raise LLMUnavailable("unexpected LLM response shape") from exc
 
 
-async def call_llm(model: str, prompt: str) -> str:
-    if model == "gpt":
-        api_key = os.getenv("OPENROUTER_API_KEY")
+async def call_llm(
+    provider: str,
+    provider_model: str,
+    api_key: str,
+    prompt: str,
+) -> str:
+    if provider == "openrouter":
         if not api_key:
-            raise LLMConfigError("OPENROUTER_API_KEY is not set")
+            raise LLMConfigError("api_key is empty")
         return await _call_openai_compatible(
-            OPENROUTER_URL, api_key, MODEL_MAP["gpt"], prompt
+            OPENROUTER_URL, api_key, provider_model, prompt
         )
-
-    if model == "llama":
-        return await _call_gigachat(prompt, model="GigaChat-2")
-
-    raise LLMUnavailable(f"unknown model: {model}")
+    raise LLMUnavailable(f"unsupported provider: {provider}")
