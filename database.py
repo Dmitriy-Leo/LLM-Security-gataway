@@ -2,10 +2,18 @@ from logging import error
 
 from sqlalchemy import create_engine, DateTime, select, ForeignKey, event, JSON, UniqueConstraint, Index, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker, Mapped, mapped_column
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from math import isfinite
 from sqlalchemy.exc import IntegrityError
+from cryptography.fernet import Fernet
+from argon2 import PasswordHasher
+from dotenv import load_dotenv
+from uuid import uuid4
+from argon2.exceptions import VerifyMismatchError
+
+import hashlib
+import secrets
 import os
 import json
 
@@ -48,8 +56,22 @@ def _validate_parameters(parameters):
     except (TypeError, ValueError, OverflowError, RecursionError) as exc:
         raise ValueError("parameters должен содержать данные, совместимые с JSON") from exc
 
+#Получает ключ шифрования из файла .env и возвращает объект класса Fernet.
+def _get_fernet():
+    key = os.getenv("FERNET_KEY")
+
+    if not key:
+        raise RuntimeError("FERNET_KEY не задан")
+
+    return Fernet(key.encode())
+
+#Хэширует токен и возвращает его в 16-системе строкой
+def _hash_session_token(session_token: str) -> str:
+    return hashlib.sha256(session_token.encode()).hexdigest()
+
 
 BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
 DB_PATH = Path(
     os.getenv("VEIL_DB_PATH", str(BASE_DIR / "gateway.db"))
 ).resolve()
@@ -65,13 +87,15 @@ def enable_foreign_keys(dbapi_connection, connection_record):
     cursor.close()
 
 SessionLocal = sessionmaker(bind=engine)
+password_hasher = PasswordHasher()
+
 
 class Base(DeclarativeBase):
     pass
 
 
 
-# ==============================ТАБЛИЦА ПОЛЬЗОВАТЕЛЕЙ=====================================
+# ==============================ТАБЛИЦА ПОЛЬЗОВАТЕЛЕЙ==============================
 
 
 
@@ -121,6 +145,455 @@ def get_users(user_id=None, username=None, role=None):
 
 
 
+
+#=====================ТАБЛИЦА ДАННЫХ АВТОРИЗАЦИИ ПОЛЬЗОВАТЕЛЯ======================
+
+
+
+
+class UserCredential(Base):
+    __tablename__ = "user_credentials"
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id"),
+        primary_key=True
+    )
+    login: Mapped[str] = mapped_column(
+        unique=True,
+        nullable=False
+    )
+    password_hash: Mapped[str] = mapped_column(
+        nullable=False
+    )
+
+def register_user(username, password):
+    if not isinstance(username, str) or not username.strip():
+        raise ValueError("Некорректное имя пользователя")
+
+    if not isinstance(password, str) or len(password) < 12:
+        raise ValueError("Пароль должен содержать минимум 12 символов")
+
+    username = username.strip()
+    login = username.casefold()
+    user_id = str(uuid4())
+
+    with SessionLocal() as session:
+        statement = select(UserCredential).where(
+            UserCredential.login == login
+        )
+        existing_user = session.scalars(statement).first()
+
+        if existing_user is not None:
+            raise ValueError("Пользователь уже существует")
+
+        user = User(
+            id=user_id,
+            username=username,
+            role="user"
+        )
+
+        credential = UserCredential(
+            user_id=user_id,
+            login=login,
+            password_hash=password_hasher.hash(password)
+        )
+
+        try:
+            session.add(user)
+            session.flush()
+            session.add(credential)
+            session.commit()
+
+        except IntegrityError as error:
+            session.rollback()
+            raise ValueError(
+                "Не удалось зарегистрировать пользователя"
+            ) from error
+
+        return user_id
+
+
+
+
+#==========================ТАБЛИЦА СЕССИЙ ПОЛЬЗОВАТЕЛЯ===================
+
+
+
+
+class UserSession(Base):
+    __tablename__ = "user_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False,
+        index=True
+    )
+    token_hash: Mapped[str] = mapped_column(
+        unique=True,
+        nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        default=None
+    )
+
+def login_user(username, password):
+    if not isinstance(username, str) or not username.strip():
+        return None
+
+    if not isinstance(password, str) or not password:
+        return None
+
+    login = username.strip().casefold()
+
+    with SessionLocal() as session:
+        statement = select(UserCredential).where(
+            UserCredential.login == login
+        )
+        credential = session.scalars(statement).first()
+
+        if credential is None:
+            return None
+
+        try:
+            password_hasher.verify(
+                credential.password_hash,
+                password
+            )
+        except VerifyMismatchError:
+            return None
+
+        session_token = secrets.token_urlsafe(32)
+        now = datetime.now(timezone.utc)
+
+        user_session = UserSession(
+            user_id=credential.user_id,
+            token_hash=_hash_session_token(session_token),
+            created_at=now,
+            expires_at=now + timedelta(hours=24)
+        )
+
+        try:
+            session.add(user_session)
+            session.commit()
+
+        except IntegrityError as error:
+            session.rollback()
+            raise RuntimeError(
+                "Не удалось создать сессию"
+            ) from error
+
+        return session_token
+
+def get_user_by_session(session_token):
+    if not isinstance(session_token, str) or not session_token:
+        return None
+
+    token_hash = _hash_session_token(session_token)
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as session:
+        statement = (
+            select(User)
+            .join(
+                UserSession,
+                UserSession.user_id == User.id
+            )
+            .where(
+                UserSession.token_hash == token_hash,
+                UserSession.expires_at > now,
+                UserSession.revoked_at.is_(None)
+            )
+        )
+
+        user = session.scalars(statement).first()
+
+        if user is None:
+            return None
+
+        return {
+            "user_id": user.id,
+            "username": user.username,
+            "role": user.role
+        }
+def revoke_session(session_token):
+    if not isinstance(session_token, str) or not session_token:
+        return False
+
+    token_hash = _hash_session_token(session_token)
+
+    with SessionLocal() as session:
+        statement = select(UserSession).where(
+            UserSession.token_hash == token_hash,
+            UserSession.revoked_at.is_(None)
+        )
+
+        user_session = session.scalars(statement).first()
+
+        if user_session is None:
+            return False
+
+        user_session.revoked_at = datetime.now(timezone.utc)
+        session.commit()
+
+        return True
+
+#=====================ТАБЛИЦА ПОДКЛЮЧЕНИЙ ПОЛЬЗОВАТЕЛЯ К МОДЕЛЯМ==========
+class UserModelConnection(Base):
+    __tablename__ = "user_model_connections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False,
+        index=True
+    )
+
+    model_id: Mapped[int] = mapped_column(
+        ForeignKey("models.id"),
+        nullable=False
+    )
+
+    connection_name: Mapped[str] = mapped_column(
+        nullable=False
+    )
+
+    encrypted_api_key: Mapped[str] = mapped_column(
+        nullable=False
+    )
+
+    enabled: Mapped[bool] = mapped_column(
+        default=True,
+        nullable=False
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False
+    )
+
+
+
+def create_user_connection(
+        user_id,
+        connection_name,
+        provider,
+        provider_model,
+        api_key
+):
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise ValueError("Некорректный ID пользователя")
+
+    if not isinstance(connection_name, str) or not connection_name.strip():
+        raise ValueError("Некорректное название подключения")
+
+    if not isinstance(provider, str) or provider.strip().lower() != "openrouter":
+        raise ValueError("Неподдерживаемый провайдер")
+
+    if not isinstance(provider_model, str) or not provider_model.strip():
+        raise ValueError("Некорректное название модели")
+
+    if not isinstance(api_key, str) or not api_key.strip():
+        raise ValueError("Некорректный API-ключ")
+
+    provider = provider.strip().lower()
+    provider_model = provider_model.strip()
+    connection_name = connection_name.strip()
+
+    encrypted_api_key = _get_fernet().encrypt(api_key.strip().encode()).decode()
+
+    with SessionLocal() as session:
+        if session.get(User, user_id) is None:
+            raise ValueError("Пользователь не найден")
+
+        statement = select(Model).where(
+            Model.name == provider_model,
+            Model.provider == provider
+        )
+
+        model = session.scalars(statement).first()
+
+        try:
+            if model is None:
+                model = Model(
+                    name=provider_model,
+                    provider=provider,
+                    enabled=True
+                )
+
+                session.add(model)
+                session.flush()
+
+            connection = UserModelConnection(
+                user_id=user_id,
+                model_id=model.id,
+                connection_name=connection_name,
+                encrypted_api_key=encrypted_api_key,
+                enabled=True
+            )
+
+            session.add(connection)
+            session.flush()
+
+            connection_id = connection.id
+
+            session.commit()
+
+        except IntegrityError as error:
+            session.rollback()
+            raise ValueError(
+                "Не удалось создать подключение"
+            ) from error
+
+        return connection_id
+
+
+def get_user_connections(user_id):
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise ValueError("Некорректный ID пользователя")
+
+    with SessionLocal() as session:
+        statement = (
+            select(
+                UserModelConnection.id.label("connection_id"),
+                UserModelConnection.connection_name,
+                UserModelConnection.model_id,
+                Model.provider,
+                Model.name.label("provider_model"),
+                UserModelConnection.enabled,
+                Model.enabled.label("model_enabled")
+            )
+            .select_from(UserModelConnection)
+            .join(
+                Model,
+                UserModelConnection.model_id == Model.id
+            )
+            .where(UserModelConnection.user_id == user_id)
+        )
+
+        result = session.execute(statement).mappings().all()
+
+        return [dict(row) for row in result]
+
+def update_user_connection(
+        user_id,
+        connection_id,
+        connection_name=None,
+        api_key=None,
+        enabled=None
+):
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise ValueError("Некорректный ID пользователя")
+
+    if type(connection_id) is not int or connection_id <= 0:
+        raise ValueError("Некорректный ID подключения")
+
+    if connection_name is not None:
+        if not isinstance(connection_name, str) or not connection_name.strip():
+            raise ValueError("Некорректное название подключения")
+
+    if api_key is not None:
+        if not isinstance(api_key, str) or not api_key.strip():
+            raise ValueError("Некорректный API-ключ")
+
+    if enabled is not None and not isinstance(enabled, bool):
+        raise ValueError("Некорректное значение enabled")
+
+    with SessionLocal() as session:
+        statement = select(UserModelConnection).where(
+            UserModelConnection.id == connection_id,
+            UserModelConnection.user_id == user_id
+        )
+
+        connection = session.scalars(statement).first()
+
+        if connection is None:
+            return False
+
+        if connection_name is not None:
+            connection.connection_name = connection_name.strip()
+
+        if api_key is not None:
+            connection.encrypted_api_key = _get_fernet().encrypt(
+                api_key.strip().encode()
+            ).decode()
+
+        if enabled is not None:
+            connection.enabled = enabled
+
+        try:
+            session.commit()
+
+        except IntegrityError as error:
+            session.rollback()
+            raise ValueError(
+                "Не удалось изменить подключение"
+            ) from error
+
+        return True
+
+def get_connection_for_llm(user_id, connection_id):
+    if not isinstance(user_id, str) or not user_id.strip():
+        return None
+
+    if type(connection_id) is not int or connection_id <= 0:
+        return None
+
+    with SessionLocal() as session:
+        statement = (
+            select(
+                UserModelConnection.id.label("connection_id"),
+                UserModelConnection.user_id,
+                UserModelConnection.model_id,
+                UserModelConnection.connection_name,
+                UserModelConnection.encrypted_api_key,
+                Model.provider,
+                Model.name.label("provider_model")
+            )
+            .select_from(UserModelConnection)
+            .join(
+                Model,
+                UserModelConnection.model_id == Model.id
+            )
+            .where(
+                UserModelConnection.id == connection_id,
+                UserModelConnection.user_id == user_id,
+                UserModelConnection.enabled.is_(True),
+                Model.enabled.is_(True)
+            )
+        )
+
+        connection = session.execute(statement).mappings().first()
+
+        if connection is None:
+            return None
+
+        api_key = _get_fernet().decrypt(
+            connection["encrypted_api_key"].encode()
+        ).decode()
+
+        return {
+            "connection_id": connection["connection_id"],
+            "user_id": connection["user_id"],
+            "model_id": connection["model_id"],
+            "connection_name": connection["connection_name"],
+            "provider": connection["provider"],
+            "provider_model": connection["provider_model"],
+            "api_key": api_key
+        }
+
+    
 # ==============================ТАБЛИЦА МОДЕЛЕЙ===========================================
 
 
