@@ -855,9 +855,14 @@ def save_security_event(request_id, event_type, action, stage,rule_id=None ):
             session.rollback()
             raise ValueError("Не удалось сохранить событие безопасности. Нарушение целостности базы данных") from error
 
-def get_security_events(request_id=None, event_type=None, action=None, stage=None, rule_id=None):
+def get_security_events(request_id=None, event_type=None, action=None, stage=None, rule_id=None, user_id=None):
     with SessionLocal() as session:
         statement = select(SecurityEvent)
+        if user_id is not None:
+            statement = statement.join(
+                Request,
+                SecurityEvent.request_id == Request.id
+            ).where(Request.user_id == user_id)
         if request_id is not None:
             statement = statement.where(SecurityEvent.request_id == request_id)
         if event_type is not None:

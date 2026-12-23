@@ -99,13 +99,17 @@ if current_user is None:
 
 
 st.sidebar.title("VEIL")
+
 st.sidebar.caption("Protect the data. Preserve the meaning.")
-if DB_PATH.name == "gateway_demo.db":
-    st.sidebar.warning("Демонстрационный режим")
-pages = ["Главная", "Мои модели", "Чат"]
+pages = [
+    "Главная",
+    "Мои модели",
+    "Чат",
+    "Статистика"
+]
 
 if current_user["role"] == "admin":
-    pages.extend(["Статистика", "Безопасность"])
+    pages.append("Безопасность")
 
 page = st.sidebar.radio(
     "Навигация",
@@ -151,31 +155,50 @@ def clear_chat():
     st.session_state["messages"] = []
 
 
-def send_chat_request(model, text, file=None):
-    payload = {"user_id": "veil-demo", "model": model, "prompt": text}
+def send_chat_request(connection_id, text, file=None):
+    session_token = st.session_state.get("session_token")
+
+    headers = {
+        "Authorization": f"Bearer {session_token}"
+    }
+
+    payload = {
+        "connection_id": connection_id,
+        "prompt": text
+    }
+
     with httpx.Client(timeout=90, trust_env=False) as client:
         if file is None:
-            response = client.post("http://127.0.0.1:8000/v1/chat", json=payload)
+            response = client.post(
+                "http://127.0.0.1:8000/v1/chat",
+                json=payload,
+                headers=headers
+            )
+
         else:
             response = client.post(
                 "http://127.0.0.1:8000/v1/chat/file",
                 data=payload,
-                files={"file": (file.name, file.getvalue(), file.type or "application/octet-stream")},
+                headers=headers,
+                files={
+                    "file": (
+                        file.name,
+                        file.getvalue(),
+                        file.type or "application/octet-stream"
+                    )
+                }
             )
-        response.raise_for_status()
-        return response.json()
 
+        response.raise_for_status()
+
+        return response.json()
 
 def show_chat():
     if "messages" not in st.session_state:
         st.session_state["messages"] = []
 
     st.title("Чат")
-    demo_mode = DB_PATH.name == "gateway_demo.db"
-    if demo_mode:
-        st.caption("Локальная демонстрация · только вымышленные данные")
-    else:
-        st.warning("До подключения авторизации чат доступен только в демонстрационном режиме.")
+
     col1, col2 = st.columns([3, 1])
 
     # История диалога
@@ -185,40 +208,49 @@ def show_chat():
         with chat_history:
             for message in st.session_state["messages"]:
                 with st.chat_message(message["role"]):
+
                     if message.get("kind") == "blocked":
                         st.warning(message["content"])
+
                     elif message.get("kind") == "error":
                         st.error(message["content"])
+
                     else:
                         st.write(message["content"])
-                    if message.get("latency_ms") is not None:
-                        st.caption(f"Задержка: {message['latency_ms']:.1f} мс")
 
-    # Настройки
+                    if message.get("latency_ms") is not None:
+                        st.caption(
+                            f"Задержка: {message['latency_ms']:.1f} мс"
+                        )
+
+    #Настройки
     with col2:
         st.markdown("**Настройки**")
-
-        models = get_models(
-            provider="openrouter",
-            enabled=True
+        connections = get_user_connections(
+            current_user["user_id"]
         )
-        model_names = []
-        for model in models:
-            if model.name in ("gpt", "llama"):
-                model_names.append(model.name)
-        selected_model = st.selectbox(
+        available_connections = {}
+        for connection in connections:
+            if connection["enabled"] and connection["model_enabled"]:
+                available_connections[connection["connection_id"]] = connection
+        selected_connection_id = st.selectbox(
             "Языковая модель",
-            model_names,
-            disabled=not model_names
+            options=list(available_connections.keys()),
+            format_func=lambda connection_id: (
+                available_connections[connection_id]["connection_name"]
+            ),
+            disabled=not available_connections
         )
-        if not model_names:
-            st.warning("Нет доступных языковых моделей")
+        if not available_connections:
+            st.warning(
+                "Добавьте доступное подключение в разделе «Мои модели»"
+            )
         st.button(
             "Новый диалог",
             on_click=clear_chat,
             icon=":material/add:"
         )
-    # Ввод сообщения и прикрепление файлов
+    #Ввод сообщения и прикрепление файлов
     prompt = st.chat_input(
         "Введите сообщение...",
         accept_file=True,
@@ -226,31 +258,37 @@ def show_chat():
             "pdf", "docx", "xlsx", "csv",
             "txt", "png", "jpg", "jpeg"
         ],
-        disabled=selected_model is None or not demo_mode
+        disabled=selected_connection_id is None
     )
-
-    # Отправляем запрос серверу и отображаем результат.
+    # Отправка запроса
     if prompt:
         text = prompt.text.strip()
         files = prompt.files
         if not text:
-            st.warning("Введите текст запроса, даже если прикрепили файл.")
+            st.warning(
+                "Введите текст запроса, даже если прикрепили файл."
+            )
             return
-
         file = None
         if files:
             file = files[0]
+
             if file.size > 10 * 1024 * 1024:
-                st.warning("Размер файла не должен превышать 10 МБ.")
+                st.warning(
+                    "Размер файла не должен превышать 10 МБ."
+                )
                 return
 
         display_text = text
+
         if file is not None:
             display_text += f"\n\n📎 {file.name}"
 
         st.session_state["messages"].append({
-            "role": "user", "content": display_text
+            "role": "user",
+            "content": display_text
         })
+
         kind = "error"
         latency = None
 
@@ -261,30 +299,53 @@ def show_chat():
             with st.chat_message("assistant"):
                 try:
                     with st.spinner("Обработка запроса шлюзом VEIL..."):
-                        result = send_chat_request(selected_model, text, file)
+                        result = send_chat_request(
+                            selected_connection_id,
+                            text,
+                            file
+                        )
 
                     answer = result["answer"]
                     latency = float(result["latency_ms"])
-                    if not isinstance(answer, str) or type(result["blocked"]) is not bool:
+
+                    if (
+                        not isinstance(answer, str)
+                        or type(result["blocked"]) is not bool
+                    ):
                         raise ValueError("Invalid response")
+
                     if result["blocked"]:
                         kind = "blocked"
                         st.warning(answer)
+
                     else:
                         kind = "success"
                         st.write(answer)
+
                     st.caption(f"Задержка: {latency:.1f} мс")
 
                 except httpx.TimeoutException:
                     answer = "Сервер не ответил вовремя."
                     st.error(answer)
+
                 except httpx.HTTPStatusError as error:
                     code = error.response.status_code
-                    answer = f"Шлюз вернул ошибку HTTP {code}."
+
+                    if code == 401:
+                        answer = "Сессия недействительна. Войдите в аккаунт повторно."
+
+                    elif code == 404:
+                        answer = "Выбранное подключение недоступно."
+
+                    else:
+                        answer = f"Шлюз вернул ошибку HTTP {code}."
+
                     st.error(answer)
+
                 except httpx.RequestError:
                     answer = "Нет связи с FastAPI. Проверьте запуск сервера."
                     st.error(answer)
+
                 except (KeyError, ValueError, TypeError):
                     answer = "Сервер вернул неожиданный формат ответа."
                     st.error(answer)
@@ -295,7 +356,6 @@ def show_chat():
             "kind": kind,
             "latency_ms": latency if kind != "error" else None
         })
-
 
 def show_metrics(stats):
     col1, col2, col3 = st.columns(3)
@@ -437,6 +497,37 @@ def show_charts(stats, user_id=None, key_prefix="system"):
 
 def show_statistics():
     st.title("Статистика")
+    if current_user["role"] != "admin":
+        user_id = current_user["user_id"]
+
+        st.subheader("Моя статистика")
+
+        stats = get_stats_by_user(user_id)
+
+        show_metrics(stats)
+
+        st.divider()
+
+        show_charts(
+            stats,
+            user_id=user_id,
+            key_prefix="personal"
+        )
+
+        st.divider()
+
+        tab1, tab2 = st.tabs([
+            "Мои запросы",
+            "События безопасности"
+        ])
+
+        with tab1:
+            show_request_history()
+
+        with tab2:
+            show_security_events()
+
+        return
     tab1, tab2 = st.tabs([
         "Общая статистика",
         "По пользователям"
@@ -486,8 +577,30 @@ def show_statistics():
 def show_request_history():
     st.subheader("История запросов")
 
-    users = get_users()
-    models = get_models(enabled=None)
+    is_admin = current_user["role"] == "admin"
+
+    if is_admin:
+        users = get_users()
+        models = get_models(enabled=None)
+
+    else:
+        users = get_users(
+            user_id=current_user["user_id"]
+        )
+
+        personal_requests = get_requests(
+            user_id=current_user["user_id"]
+        )
+
+        model_ids = {
+            request.model_id
+            for request in personal_requests
+        }
+
+        models = [
+            model for model in get_models(enabled=None)
+            if model.id in model_ids
+        ]
 
     user_names = {}
     model_names = {}
@@ -501,14 +614,18 @@ def show_request_history():
     col1, col2, col3 = st.columns(3)
 
     with col1:
-        selected_user = st.selectbox(
-            "Пользователь",
-            [None] + list(user_names.keys()),
-            format_func=lambda value: user_names.get(
-                value, "Все пользователи"
-            ),
-            key="history_user"
-        )
+        if is_admin:
+            selected_user = st.selectbox(
+                "Пользователь",
+                [None] + list(user_names.keys()),
+                format_func=lambda value: user_names.get(
+                    value, "Все пользователи"
+                ),
+                key="history_user"
+            )
+        else:
+            selected_user = current_user["user_id"]
+            st.caption("Личная история запросов")
 
     with col2:
         selected_model = st.selectbox(
@@ -571,7 +688,12 @@ def show_request_history():
 def show_security_events():
     st.subheader("События безопасности")
 
-    events = get_security_events()
+    user_id = (
+        None if current_user["role"] == "admin"
+        else current_user["user_id"]
+    )
+
+    events = get_security_events(user_id=user_id)
     rules = get_security_rule(enabled=None)
 
     event_types = []
@@ -637,7 +759,8 @@ def show_security_events():
     events = get_security_events(
         event_type=selected_type,
         action=selected_action,
-        stage=selected_stage
+        stage=selected_stage,
+        user_id=user_id
     )
 
     st.caption(f"Найдено событий: {len(events)}")
@@ -1131,5 +1254,5 @@ elif page == "Чат":
 elif page == "Статистика":
     show_statistics()
 
-elif page == "Безопасность":
+elif page == "Безопасность" and current_user["role"] == "admin":
     show_security()
