@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 import router
-from database import init_db, create_model,create_user
+from database import init_db
 from security import initialize_security_rules
 from initial_mask import init_masking_rules, init_masking_settings
 

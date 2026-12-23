@@ -3,19 +3,19 @@ import os
 from time import perf_counter
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form
+from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Header
 from file_masking import FileMasking, FileMaskingError
 from schemas import ChatRequest, ChatResponse
 from llm import call_llm, LLMTimeout, LLMUnavailable, LLMConfigError
 from security import scan_text
 from masking import masking, restore_pii, PATTERNS, build_patterns, build_settings
 from database import (
-    create_user,
-    get_models,
     save_request,
     save_security_event,
     get_masking_settings,
     get_security_rule,
+    get_user_by_session,
+    get_connection_for_llm,
 )
 from alerts import (
     create_alert,
@@ -41,6 +41,17 @@ SUPPORTED_EXTENSIONS = {
 async def health_check():
     return {"status": "ok"}
 
+
+def _get_user_from_authorization(authorization: str | None) -> dict:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Invalid or missing session token")
+    token = authorization[len("Bearer "):].strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="Invalid or missing session token")
+    user = get_user_by_session(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
+    return user
 
 def _db_save_events(scan_result: dict | None, request_id: int, user_id: str) -> None:
     """Сохранить события безопасности по результату scan_text (без уведомлений)."""
@@ -129,12 +140,6 @@ def _get_alert_emails() -> list[str]:
     raw = os.getenv("ALERT_EMAILS", "")
     return [e.strip() for e in raw.split(",") if e.strip()]
 
-#Получаем id модели из бд
-def _resolve_model_id(model_name: str) -> int | None:
-    models = get_models(name=model_name, enabled=True)
-    if not models:
-        models = get_models(enabled=True)
-    return models[0].id if models else None
 
 async def _notify_blocked(scan_result: dict, request_id: int | None, user_id: str,) -> None:
     """
@@ -168,7 +173,7 @@ async def _notify_blocked(scan_result: dict, request_id: int | None, user_id: st
 
 async def _process_chat(
     user_id: str,
-    model: str,
+    connection: dict,
     prompt: str,
     filename: str | None = None,
     file_bytes: bytes | None = None,
@@ -176,16 +181,10 @@ async def _process_chat(
     total_start = perf_counter()
     security_ms = 0.0
     has_file = filename is not None and file_bytes is not None
-
-    # 0. Подготовка БД: пользователь и модель
-    model_id: int | None = None
-    try:
-        create_user(user_id, username=user_id)
-        models = get_models(name=model, enabled=True)
-        if models:
-            model_id = models[0].id
-    except Exception:
-        logger.exception("Не удалось подготовить пользователя/модель в БД")
+    model_id = connection["model_id"]
+    provider = connection["provider"]
+    provider_model = connection["provider_model"]
+    api_key = connection["api_key"]
 
     # 1. Проверка prompt до маскировки
     sec_start = perf_counter()
@@ -194,7 +193,6 @@ async def _process_chat(
 
     if scan_req.get("blocked"):
         latency_ms = (perf_counter() - total_start) * 1000
-        model_id = _resolve_model_id(model)
         request_id = _db_save_request(
             user_id=user_id,
             model_id=model_id,
@@ -202,12 +200,12 @@ async def _process_chat(
             latency_ms=latency_ms,
             security_ms=security_ms,
             llm_ms=None,
-            has_file=bool(filename),
+            has_file=has_file,
         )
         await _notify_blocked(scan_req, request_id, user_id)
         return ChatResponse(
             answer="Запрос заблокирован системой безопасности",
-            model=model,
+            model=provider_model,
             latency_ms=latency_ms,
             security_ms=security_ms,
             llm_ms=None,
@@ -259,7 +257,7 @@ async def _process_chat(
             await _notify_blocked(scan_file, request_id, user_id)
             return ChatResponse(
                 answer="Содержимое файла заблокировано системой безопасности",
-                model=model,
+                model=provider_model,
                 latency_ms=latency_ms,
                 security_ms=security_ms,
                 llm_ms=None,
@@ -292,6 +290,8 @@ async def _process_chat(
                 elements,
                 file_entities,
             )
+            if not isinstance(masked_bytes, bytes) or not masked_bytes:
+                raise FileMaskingError("Не удалось собрать файл")
         except FileMaskingError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
     else:
@@ -321,7 +321,7 @@ async def _process_chat(
         await _notify_blocked(scan_combined, request_id, user_id)
         return ChatResponse(
             answer="Запрос заблокирован системой безопасности",
-            model=model,
+            model=provider_model,
             latency_ms=latency_ms,
             security_ms=security_ms,
             llm_ms=None,
@@ -331,7 +331,14 @@ async def _process_chat(
     # 5. Вызов LLM
     llm_start = perf_counter()
     try:
-        answer = await call_llm(model, combined_masked_text)
+        answer = await call_llm(
+            provider,
+            provider_model,
+            api_key,
+            combined_masked_text,
+            file_bytes=masked_bytes if provider == "gigachat" else None,
+            filename=filename if provider == "gigachat" else None,
+        )
     except LLMConfigError as exc:
         latency_ms = (perf_counter() - total_start) * 1000
         request_id = _db_save_request(
@@ -400,7 +407,7 @@ async def _process_chat(
 
     return ChatResponse(
         answer=answer,
-        model=model,
+        model=provider_model,
         latency_ms=latency_ms,
         security_ms=security_ms,
         llm_ms=llm_ms,
@@ -409,27 +416,49 @@ async def _process_chat(
 
 
 @api_router.post("/v1/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest) -> ChatResponse:
+async def chat(
+    request: ChatRequest,
+    authorization: str | None = Header(default=None),
+) -> ChatResponse:
+    user = _get_user_from_authorization(authorization)
+    user_id = user["user_id"]
+
+    try:
+        connection = get_connection_for_llm(user_id, request.connection_id)
+    except Exception:
+        logger.exception("DB error while fetching connection")
+        raise HTTPException(status_code=500, detail="Connection lookup failed")
+    if connection is None:
+        raise HTTPException(status_code=404, detail="Connection not found")
+
     return await _process_chat(
-        user_id=request.user_id,
-        model=request.model,
+        user_id=user_id,
+        connection=connection,
         prompt=request.prompt,
     )
 
-
 @api_router.post("/v1/chat/file", response_model=ChatResponse)
 async def chat_with_file(
-    user_id: str = Form(...),
-    model: str = Form(...),
+    connection_id: int = Form(...),
     prompt: str = Form(...),
     file: UploadFile = File(...),
+    authorization: str | None = Header(default=None),
 ) -> ChatResponse:
-    if not user_id.strip():
-        raise HTTPException(status_code=400, detail="user_id is empty")
+    user = _get_user_from_authorization(authorization)
+    user_id = user["user_id"]
+
     if not prompt.strip():
         raise HTTPException(status_code=400, detail="prompt is empty")
-    if model not in ("gpt", "llama"):
-        raise HTTPException(status_code=400, detail=f"unknown model: {model}")
+    if connection_id <= 0:
+        raise HTTPException(status_code=400, detail="connection_id must be > 0")
+
+    try:
+        connection = get_connection_for_llm(user_id, connection_id)
+    except Exception:
+        logger.exception("DB error while fetching connection")
+        raise HTTPException(status_code=500, detail="Connection lookup failed")
+    if connection is None:
+        raise HTTPException(status_code=404, detail="Connection not found")
 
     file_bytes = await file.read()
     if not file.filename:
@@ -437,7 +466,7 @@ async def chat_with_file(
 
     return await _process_chat(
         user_id=user_id,
-        model=model,
+        connection=connection,
         prompt=prompt,
         filename=file.filename,
         file_bytes=file_bytes,

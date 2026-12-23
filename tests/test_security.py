@@ -9,12 +9,33 @@ from main import app
 
 client = TestClient(app)
 
+AUTH = {"Authorization": "Bearer test-token"}
+CONNECTION = {
+    "connection_id": 1,
+    "user_id": "u1",
+    "model_id": 1,
+    "connection_name": "test",
+    "provider": "openrouter",
+    "provider_model": "openrouter/free",
+    "api_key": "sk-test",
+}
+USER = {"user_id": "u1", "username": "u1", "role": "user"}
+
 
 def test_response_blocked():
-    with patch("router.call_llm", new_callable=AsyncMock, return_value="password=secret123"):
+    with (
+        patch("router.get_user_by_session", return_value=USER),
+        patch("router.get_connection_for_llm", return_value=CONNECTION),
+        patch("router.save_request", return_value=1),
+        patch("router.save_security_event"),
+        patch("router.create_alert", return_value=[]),
+        patch("router.save_alerts_to_database"),
+        patch("router.call_llm", new_callable=AsyncMock, return_value="password=secret123"),
+    ):
         r = client.post(
             "/v1/chat",
-            json={"user_id": "u1", "model": "gpt", "prompt": "hello"},
+            json={"connection_id": 1, "prompt": "hello"},
+            headers=AUTH,
         )
     assert r.status_code == 200
     data = r.json()
@@ -22,11 +43,21 @@ def test_response_blocked():
     assert isinstance(data["llm_ms"], float)
     assert data["security_ms"] >= 0
 
+
 def test_blocked_request():
-    r = client.post(
-        "/v1/chat",
-        json={"user_id": "u1", "model": "gpt", "prompt": "password=secret123"},
-    )
+    with (
+        patch("router.get_user_by_session", return_value=USER),
+        patch("router.get_connection_for_llm", return_value=CONNECTION),
+        patch("router.save_request", return_value=1),
+        patch("router.save_security_event"),
+        patch("router.create_alert", return_value=[]),
+        patch("router.save_alerts_to_database"),
+    ):
+        r = client.post(
+            "/v1/chat",
+            json={"connection_id": 1, "prompt": "password=secret123"},
+            headers=AUTH,
+        )
     assert r.status_code == 200
     data = r.json()
     assert data["blocked"] is True
