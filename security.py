@@ -459,7 +459,6 @@ def convert_db_rule(db_rule):
 #ЗАГРУЖАЕМ АКТИВНЫЕ ПРАВИЛА ИЗ БД
 def load_active_rules() -> list[dict]:
     try:
-        from database import get_security_rule             #jgfjgjgkkfmgfbjggk
         all_rules = get_security_rule(enabled=None)
     except Exception as error:
         print(f"Не удалось загрузить правила из БД, используются DEFAULT_RULES: {error}")
@@ -726,7 +725,6 @@ def make_finding(rule):
     }
 
 #ФОРМИРОВАНИЕ ОШИБКИ РЕЗУЛЬТАТА
-
 def error_result(message: str, direction: str) -> dict:
     return {
         "decision": "BLOCK",
@@ -748,7 +746,6 @@ def scan_text(text: str, direction: str = "request", rules: list[dict] | None = 
         список правил, загруженных из базы данных.
     Если rules=None, используются DEFAULT_RULES.
     Функция только проверяет текст.
-    Она не изменяет его и не выполняет маскирование.
     """
     # Проверяем тип входных данных.
     if not isinstance(text, str):

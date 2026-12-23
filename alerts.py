@@ -109,7 +109,7 @@ def create_alert(scan_result: dict, request_id: int, user_id: str):
 def save_alerts_to_database(events):
     """
     Сохраняет события через существующую функцию
-    save_security_event() из database.py.
+    save_security_event() в database.py.
     """
     if not isinstance(events, list):
         return []
@@ -317,4 +317,3 @@ async def notify_scan_result(scan_result: dict,
         "notifications": notifications,
         "error": None,
     }
-#как адрес передает роутер?
