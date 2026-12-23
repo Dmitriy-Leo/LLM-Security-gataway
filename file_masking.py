@@ -132,10 +132,12 @@ class FileMasking:
 
     @staticmethod
     def combine_text(prompt: str, file_text: str):
-        separator = "\n\n"
+        separator = "\n\nСодержимое прикреплённого файла:\n"
         combined_text = prompt + separator + file_text
         file_offset = len(prompt) + len(separator)
+
         return combined_text, file_offset
+
 
     @staticmethod
     def split_entities(masked_entities, prompt_length, file_offset):

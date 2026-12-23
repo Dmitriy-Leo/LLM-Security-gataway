@@ -6,7 +6,8 @@ from fastapi.testclient import TestClient
 from main import app
 from file_masking import FileMaskingError
 from router import MAX_FILE_SIZE
-
+import pytest
+pytestmark = pytest.mark.usefixtures("router_models")
 client = TestClient(app)
 
 
