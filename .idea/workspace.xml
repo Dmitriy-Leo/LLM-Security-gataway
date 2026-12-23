@@ -4,10 +4,10 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="feat(router): интеграция БД, событий безопасности и нового контракта FileMasking&#10;&#10;- router.py: запросы сохраняются через save_request (allowed/blocked/error),&#10;  события — через create_alert/save_alerts_to_database, события маскирования —&#10;  save_security_event(MASKING/masked/request)&#10;- ошибки LLM (502/504/500) сохраняются со статусом error перед HTTPException&#10;- файлы обрабатываются через FileMasking.prepare_file/combine_text/&#10;  split_entities/create_file; masked_bytes формируется, но в LLM не уходит&#10;- main.py: в lifespan добавлено создание моделей gpt/llama (provider openrouter)&#10;- tests/conftest.py: autouse-фикстура с временной SQLite на каждый тест&#10;  (подмена database.engine/SessionLocal, init_db)">
-      <change afterPath="$PROJECT_DIR$/tests/test_chat_file.py" afterDir="false" />
+    <list default="true" id="ffea27a2-b533-44fb-8e1e-dbd3264f5d77" name="Changes" comment="Исправление недочетов">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/requirements.txt" beforeDir="false" afterPath="$PROJECT_DIR$/requirements.txt" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/security.py" beforeDir="false" afterPath="$PROJECT_DIR$/security.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/test_security.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_security.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -28,7 +28,6 @@
       </map>
     </option>
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
-    <option name="UPDATE_TYPE" value="REBASE" />
   </component>
   <component name="GitHubPullRequestSearchHistory">{
   &quot;lastFilter&quot;: {
@@ -62,6 +61,7 @@
     &quot;Python tests.pytest in test_email.py (1).executor&quot;: &quot;Run&quot;,
     &quot;Python tests.pytest in test_email.py.executor&quot;: &quot;Run&quot;,
     &quot;Python tests.pytest in test_security.py.executor&quot;: &quot;Run&quot;,
+    &quot;Python tests.pytest in test_url.py.executor&quot;: &quot;Run&quot;,
     &quot;Python.alerts.executor&quot;: &quot;Run&quot;,
     &quot;Python.database.executor&quot;: &quot;Run&quot;,
     &quot;Python.security.executor&quot;: &quot;Run&quot;,
@@ -105,7 +105,6 @@
       <option name="IS_MODULE_SDK" value="false" />
       <option name="ADD_CONTENT_ROOTS" value="true" />
       <option name="ADD_SOURCE_ROOTS" value="true" />
-      <option name="DEBUG_JUST_MY_CODE" value="true" />
       <option name="RUN_TOOL" value="" />
       <option name="SCRIPT_NAME" value="$PROJECT_DIR$/tests/test_email.py" />
       <option name="PARAMETERS" value="" />
@@ -130,7 +129,6 @@
       <option name="IS_MODULE_SDK" value="true" />
       <option name="ADD_CONTENT_ROOTS" value="true" />
       <option name="ADD_SOURCE_ROOTS" value="true" />
-      <option name="DEBUG_JUST_MY_CODE" value="true" />
       <option name="RUN_TOOL" value="" />
       <option name="_new_keywords" value="&quot;&quot;" />
       <option name="_new_parameters" value="&quot;&quot;" />
@@ -153,7 +151,6 @@
       <option name="IS_MODULE_SDK" value="true" />
       <option name="ADD_CONTENT_ROOTS" value="true" />
       <option name="ADD_SOURCE_ROOTS" value="true" />
-      <option name="DEBUG_JUST_MY_CODE" value="true" />
       <option name="RUN_TOOL" value="" />
       <option name="_new_keywords" value="&quot;&quot;" />
       <option name="_new_parameters" value="&quot;&quot;" />
@@ -164,8 +161,8 @@
     </configuration>
     <list>
       <item itemvalue="Python.test_email" />
-      <item itemvalue="Python tests.pytest for tests.test_email.test_send_real_email" />
       <item itemvalue="Python tests.pytest in test_email.py" />
+      <item itemvalue="Python tests.pytest for tests.test_email.test_send_real_email" />
     </list>
     <recent_temporary>
       <list>
@@ -285,23 +282,31 @@
       <option name="project" value="LOCAL" />
       <updated>1797949055312</updated>
     </task>
-    <task id="LOCAL-00013" summary="feat(router): switch to FileMasking prepare/combine/split/create contract">
+    <task id="LOCAL-00013" summary="Исправление недочетов">
       <option name="closed" value="true" />
-      <created>1797982241495</created>
+      <created>1797952636458</created>
       <option name="number" value="00013" />
       <option name="presentableId" value="LOCAL-00013" />
       <option name="project" value="LOCAL" />
-      <updated>1797982241495</updated>
+      <updated>1797952636458</updated>
     </task>
-    <task id="LOCAL-00014" summary="feat(router): интеграция БД, событий безопасности и нового контракта FileMasking&#10;&#10;- router.py: запросы сохраняются через save_request (allowed/blocked/error),&#10;  события — через create_alert/save_alerts_to_database, события маскирования —&#10;  save_security_event(MASKING/masked/request)&#10;- ошибки LLM (502/504/500) сохраняются со статусом error перед HTTPException&#10;- файлы обрабатываются через FileMasking.prepare_file/combine_text/&#10;  split_entities/create_file; masked_bytes формируется, но в LLM не уходит&#10;- main.py: в lifespan добавлено создание моделей gpt/llama (provider openrouter)&#10;- tests/conftest.py: autouse-фикстура с временной SQLite на каждый тест&#10;  (подмена database.engine/SessionLocal, init_db)">
+    <task id="LOCAL-00014" summary="Исправление недочетов">
       <option name="closed" value="true" />
-      <created>1797983498382</created>
+      <created>1797952681827</created>
       <option name="number" value="00014" />
       <option name="presentableId" value="LOCAL-00014" />
       <option name="project" value="LOCAL" />
-      <updated>1797983498382</updated>
+      <updated>1797952681827</updated>
     </task>
-    <option name="localTasksCounter" value="15" />
+    <task id="LOCAL-00015" summary="Исправление недочетов">
+      <option name="closed" value="true" />
+      <created>1797958128840</created>
+      <option name="number" value="00015" />
+      <option name="presentableId" value="LOCAL-00015" />
+      <option name="project" value="LOCAL" />
+      <updated>1797958128840</updated>
+    </task>
+    <option name="localTasksCounter" value="16" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -329,18 +334,7 @@
     <MESSAGE value="Доработка security: проверка на контекст" />
     <MESSAGE value="Обновил мейн и schemas под текущие настройки проекта" />
     <MESSAGE value="Работа со скрытой информацией" />
-    <MESSAGE value="feat(router): switch to FileMasking prepare/combine/split/create contract" />
-    <MESSAGE value="feat(router): интеграция БД, событий безопасности и нового контракта FileMasking&#10;&#10;- router.py: запросы сохраняются через save_request (allowed/blocked/error),&#10;  события — через create_alert/save_alerts_to_database, события маскирования —&#10;  save_security_event(MASKING/masked/request)&#10;- ошибки LLM (502/504/500) сохраняются со статусом error перед HTTPException&#10;- файлы обрабатываются через FileMasking.prepare_file/combine_text/&#10;  split_entities/create_file; masked_bytes формируется, но в LLM не уходит&#10;- main.py: в lifespan добавлено создание моделей gpt/llama (provider openrouter)&#10;- tests/conftest.py: autouse-фикстура с временной SQLite на каждый тест&#10;  (подмена database.engine/SessionLocal, init_db)" />
-    <option name="LAST_COMMIT_MESSAGE" value="feat(router): интеграция БД, событий безопасности и нового контракта FileMasking&#10;&#10;- router.py: запросы сохраняются через save_request (allowed/blocked/error),&#10;  события — через create_alert/save_alerts_to_database, события маскирования —&#10;  save_security_event(MASKING/masked/request)&#10;- ошибки LLM (502/504/500) сохраняются со статусом error перед HTTPException&#10;- файлы обрабатываются через FileMasking.prepare_file/combine_text/&#10;  split_entities/create_file; masked_bytes формируется, но в LLM не уходит&#10;- main.py: в lifespan добавлено создание моделей gpt/llama (provider openrouter)&#10;- tests/conftest.py: autouse-фикстура с временной SQLite на каждый тест&#10;  (подмена database.engine/SessionLocal, init_db)" />
-  </component>
-  <component name="XDebuggerManager">
-    <breakpoint-manager>
-      <breakpoints>
-        <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
-          <url>file://$PROJECT_DIR$/main.py</url>
-          <option name="timeStamp" value="1" />
-        </line-breakpoint>
-      </breakpoints>
-    </breakpoint-manager>
+    <MESSAGE value="Исправление недочетов" />
+    <option name="LAST_COMMIT_MESSAGE" value="Исправление недочетов" />
   </component>
 </project>

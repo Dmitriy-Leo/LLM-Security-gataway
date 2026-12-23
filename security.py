@@ -824,3 +824,42 @@ def check_response_confidentiality(text, rules=None):
         direction="response",
         rules=rules,
     )
+
+def check_restored_text( text: str, restored_values: dict[str, str] | None = None, language: str | None = None, ) -> dict:
+    # Проверяем тип текста.
+    if not isinstance(text, str):
+        return error_result( "Неверный тип текста после restore_pii", "response", )
+    # Проверяем язык.
+    if language is not None and language not in SUPPORTED_LANGUAGES:
+        return error_result( f"Неподдерживаемый язык: {language}", "response", )
+    # Проверяем формат словаря восстановленных значений.
+    if restored_values is not None and not isinstance(restored_values, dict):
+        return error_result( "Неверный формат restored_values", "response", )
+    # Проверяем, что все восстановленные значения являются строками.
+    if restored_values is not None:
+        for placeholder, original_value in restored_values.items():
+            if not isinstance(placeholder, str) or not isinstance(original_value, str):
+                return error_result( "Некорректные данные восстановленных значений", "response", )
+    # Повторно проверяем итоговый текст обычными правилами безопасности.
+    result = scan_text( text=text, direction="response", language=language, )
+    # Если обычная проверка уже обнаружила BLOCK, возвращаем её результат.
+    if result["decision"] == "BLOCK":
+        return result
+    # Если в тексте остались placeholders, значит восстановление прошло не полностью.
+    if restored_values:
+        for placeholder in restored_values:
+            if placeholder in text:
+                return {
+                    "decision": "BLOCK",
+                    "blocked": True,
+                    "direction": "response",
+                    "findings": [
+                        { "rule_id": None,
+                          "rule_name": "unrestored_placeholder",
+                          "category": "INTERNAL",
+                          "severity": "HIGH",
+                          "action": "BLOCK", }
+                    ],
+                    "error": "В итоговом ответе остался placeholder", }
+    #Если проблем нет, передаем ответ пользователю
+    return result

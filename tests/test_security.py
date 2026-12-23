@@ -1,6 +1,6 @@
 import pytest
 
-from security import scan_text, check_commercial_context
+from security import scan_text, check_commercial_context, check_restored_text
 
 #ДОБАВИЛ ТЕСТ НА ПРОВЕРКУ ОТВЕТА
 from unittest.mock import AsyncMock, patch
@@ -10,7 +10,7 @@ from main import app
 client = TestClient(app)
 
 
-def test_response_blocked(): #
+def test_response_blocked():
     with patch("router.call_llm", new_callable=AsyncMock, return_value="password=secret123"):
         r = client.post(
             "/v1/chat",
@@ -125,3 +125,36 @@ def test_scan_text_rejects_unsupported_language():
     result = scan_text("test", direction="request", language="fr")
     assert result["decision"] == "BLOCK"
     assert "язык" in (result.get("error") or "")
+
+def test_restored_with_password_blocked():
+    """Пароль в итоговом ответе должен блокироваться."""
+    result = check_restored_text(
+        text="Ваш пароль: password=secret123",
+        restored_values={},
+        language="en",
+    )
+    assert result["decision"] == "BLOCK"
+    assert result["blocked"] is True
+
+def test_restored_text_with_unrestored_placeholder_blocked():
+    """Если placeholder остался в ответе, проверка должна его заблокировать."""
+    result = check_restored_text(
+        text="Ваш email: <EMAIL_1>",
+        restored_values={
+            "<EMAIL_1>": "user@example.com",
+        },
+        language="ru",
+    )
+    assert result["decision"] == "BLOCK"
+    assert result["blocked"] is True
+    assert result["findings"][0]["rule_name"] == "unrestored_placeholder"
+
+def test_restored_text_with_normal_email_allowed():
+    """Обычный email без признаков пароля или API-ключа не блокируется."""
+    result = check_restored_text(
+        text="Your email is user@example.com",
+        restored_values={},
+        language="en",
+    )
+    assert result["decision"] == "ALLOW"
+    assert result["blocked"] is False
