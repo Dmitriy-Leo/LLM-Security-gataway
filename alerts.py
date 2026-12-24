@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 from dotenv import load_dotenv
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 load_dotenv()
 # to_thread позволяет выполнить синхронную функцию в отдельном потоке,
 # чтобы не блокировать event loop FastAPI
@@ -26,6 +27,29 @@ DB_ACTIONS = {
     "BLOCK": "blocked",
     "WARN": "detected",
 }
+
+def format_alert_time(value) -> str:
+    """ Преобразует UTC-время (datetime или ISO-строку) в локальное """
+    if isinstance(value, datetime):
+        dt = value
+    elif isinstance(value, str) and value.strip():
+        try:
+            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return value
+    else:
+        dt = datetime.now(timezone.utc)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    tz_name = os.getenv("ALERT_TIMEZONE", "").strip()
+    if tz_name:
+        try:
+            dt = dt.astimezone(ZoneInfo(tz_name))
+        except ZoneInfoNotFoundError:
+            dt = dt.astimezone()
+    else:
+        dt = dt.astimezone()  # системный часовой пояс (на Windows — часовой пояс ПК)
+    return dt.strftime("%d.%m.%Y %H:%M:%S %Z")
 
 # СОЗДАНИЕ СОБЫТИЙ ДЛЯ БАЗЫ ДАННЫХ
 def create_alert(scan_result: dict, request_id: int, user_id: str):
@@ -149,9 +173,16 @@ def create_notification(event):
     for field in required_fields:
         if field not in event:
             return None
+    raw_created_at = event.get("created_at")
+    if isinstance(raw_created_at, datetime):
+        created_at_iso = raw_created_at.isoformat()
+    elif isinstance(raw_created_at, str) and raw_created_at.strip():
+        created_at_iso = raw_created_at
+    else:
+        created_at_iso = datetime.now(timezone.utc).isoformat()
     return {
         "event_id": str(uuid4()),
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": created_at_iso,
         "request_id": event["request_id"],
         "user_id": event.get("user_id"),
         "event_type": event["event_type"],
@@ -224,7 +255,7 @@ def send_email(notification: dict, recipient_email: str) -> bool:
         Действие: {notification["action"]}
         Этап: {notification["stage"]}
         ID правила: {notification["rule_id"]}
-        Время: {notification["created_at"]}""")
+        Время: {format_alert_time(notification.get("created_at"))}""")
         # Подключаемся к почтовому серверу Gmail.
         if SMTP_USE_TLS:
             server = smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=10)
@@ -334,7 +365,7 @@ async def send_telegram(notification: dict, bot_token: str, chat_id: str) -> boo
         f"Уровень: {notification.get('severity') or '—'}\n"
         f"Действие: {notification['action']}\n"
         f"Этап: {notification['stage']}\n"
-        f"Время: {notification['created_at']}"
+        f"Время: {format_alert_time(notification.get('created_at'))}"
     )
     url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
     try:
@@ -365,3 +396,4 @@ async def dispatch_telegram_alerts(events: list[dict], bot_token: str, chat_id: 
     results = await asyncio.gather(*tasks)
     sent = sum(1 for r in results if r)
     return {"sent": sent, "failed": len(results) - sent}
+
