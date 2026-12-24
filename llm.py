@@ -60,7 +60,15 @@ async def _get_gigachat_token(auth_key: str) -> str:
         raise LLMUnavailable("GigaChat OAuth unreachable") from exc
 
     if response.status_code >= 400:
-        raise LLMUnavailable(f"GigaChat OAuth returned {response.status_code}")
+        try:
+            error_code = response.json().get("code")
+            print("GigaChat OAuth error code:", error_code)
+        except (ValueError, AttributeError):
+            pass
+
+        raise LLMUnavailable(
+            f"GigaChat OAuth returned {response.status_code}"
+        )
 
     payload = response.json()
     token = payload.get("access_token")
@@ -80,7 +88,10 @@ async def _upload_gigachat_file(file_bytes: bytes, filename: str, auth_key: str)
     token = await _get_gigachat_token(auth_key)
 
     headers = {"Authorization": f"Bearer {token}"}
-    files = {"file": (filename, file_bytes, "application/octet-stream")}
+    if file_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        files = {"file": ("image.png", file_bytes, "image/png")}
+    else:
+        files = {"file": (filename, file_bytes, "application/octet-stream")}
     data = {"purpose": "general"}
 
     try:
@@ -97,7 +108,11 @@ async def _upload_gigachat_file(file_bytes: bytes, filename: str, auth_key: str)
         raise LLMUnavailable("GigaChat file upload unreachable") from exc
 
     if response.status_code >= 400:
-        raise LLMUnavailable(f"GigaChat file upload returned {response.status_code}")
+        print("GigaChat file upload error:", response.text)
+
+        raise LLMUnavailable(
+            f"GigaChat file upload returned {response.status_code}"
+        )
 
     payload = response.json()
     file_id = payload.get("id")
@@ -194,11 +209,11 @@ async def call_llm(
     if provider == "gigachat":
         if not api_key:
             raise LLMConfigError("GIGACHAT auth key is empty")
-        file_id = None
-        if file_bytes is not None and filename is not None:
-            file_id = await _upload_gigachat_file(file_bytes, filename, api_key)
+
         return await _call_gigachat(
-            prompt, provider_model, api_key, file_id=file_id
+            prompt,
+            provider_model,
+            api_key
         )
 
     raise LLMUnavailable(f"unsupported provider: {provider}")

@@ -412,6 +412,12 @@ async def _process_chat(
         security_ms=security_ms,
         llm_ms=llm_ms,
         blocked=blocked,
+        masked_text=(
+            combined_masked_text
+            if os.getenv("VEIL_SHOW_MASKING_PREVIEW") == "1"
+            else None
+        ),
+        masked_count=masked_count
     )
 
 

@@ -24,5 +24,6 @@ class ChatResponse(BaseModel):
     security_ms: float = 0.0
     llm_ms: float | None = None
     blocked: bool
-
+    masked_text: str | None = None
+    masked_count: int = 0
     model_config = ConfigDict(extra="forbid")
