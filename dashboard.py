@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import streamlit as st
 import httpx
 from database import init_db, get_models, get_users, DB_PATH, get_requests, get_security_events, get_security_rule
@@ -28,6 +30,8 @@ from stats import (
 )
 
 
+VEIL_LOGO = Path(__file__).resolve().parent / "assets" / "veil-logo.png"
+
 st.set_page_config(
     page_title="VEIL",
     page_icon="🛡️",
@@ -39,7 +43,7 @@ init_db()
 
 
 def show_auth_page():
-    st.title("VEIL")
+    st.image(VEIL_LOGO, width=320)
     st.caption("Безопасное взаимодействие с искусственным интеллектом")
 
     login_tab, register_tab = st.tabs([
@@ -98,7 +102,7 @@ if current_user is None:
     st.stop()
 
 
-st.sidebar.title("VEIL")
+st.sidebar.image(VEIL_LOGO, width=200)
 
 st.sidebar.caption("Protect the data. Preserve the meaning.")
 pages = [
@@ -123,7 +127,7 @@ def open_chat():
 
 
 def show_home():
-    st.title("VEIL")
+    st.image(VEIL_LOGO, width=320)
     st.caption("Безопасное взаимодействие с искусственным интеллектом")
 
     col1, col2, col3 = st.columns(3)
