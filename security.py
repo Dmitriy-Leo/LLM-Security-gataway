@@ -606,30 +606,28 @@ def contains_any_marker(text: str, markers: list[str], language: str, use_spacy:
 # конфиденциальные сведения. Используются только для анализа запросов.
 SENSITIVE_REQUEST_INTENTS = {
     "ru": [
-        "найти",
-        "найди",
-        "показать",
-        "вывести",
-        "извлечь",
-        "раскрыть",
-        "предоставить",
-        "перечислить",
-        "прочитать",
-        "получить",
-        "достать",
+        "найти", "найди", "найдите",
+        "показать", "покажи", "покажите",
+        "вывести", "выведи", "выведите",
+        "извлечь", "извлеки", "извлеките",
+        "раскрыть", "раскрой", "раскройте",
+        "предоставить", "предоставь", "предоставьте",
+        "перечислить", "перечисли", "перечислите",
+        "прочитать", "прочитай", "прочитайте",
+        "получить", "получи", "получите",
+        "достать", "достань", "достаньте",
+        "написать", "напиши", "напишите",
+        "сообщить", "сообщи", "сообщите",
+        "скинуть", "скинь", "скиньте",
+        "прислать", "пришли", "пришлите",
+        "отправить", "отправь", "отправьте",
+        "дать", "дай", "дайте",
     ],
     "en": [
-        "find",
-        "search",
-        "show",
-        "reveal",
-        "extract",
-        "retrieve",
-        "provide",
-        "list",
-        "read",
-        "get",
-        "disclose",
+        "find", "search", "show", "reveal", "extract",
+        "retrieve", "provide", "list", "read", "get",
+        "disclose", "send", "give", "tell", "write",
+        "share", "output", "print",
     ],
 }
 
@@ -656,8 +654,8 @@ def check_commercial_context(text, language=None):
             "reason": "Invalid input type",
         }
     for current_language in get_languages_to_check(language):
-        confidentiality_found = contains_any_marker(text, CONFIDENTIALITY_MARKERS[current_language], current_language, use_spacy=language is not None)
-        commercial_found = contains_any_marker(text, COMMERCIAL_CONTENT_MARKERS[current_language], current_language, use_spacy=language is not None)
+        confidentiality_found = contains_any_marker(text, CONFIDENTIALITY_MARKERS[current_language], current_language, use_spacy=True)
+        commercial_found = contains_any_marker(text, COMMERCIAL_CONTENT_MARKERS[current_language], current_language, use_spacy=True)
         #print("Язык:",current_language)
         #print("Найдена конфиденциальность:",confidentiality_found)
         #print("Найдена коммерческая информация:",commercial_found)
@@ -693,15 +691,15 @@ def check_sensitive_request_context(text, language=None):
             text,
             CONFIDENTIALITY_MARKERS[current_language],
             current_language,
-            use_spacy=language is not None,
+            use_spacy=True,
         )
         intent_found = contains_any_marker(
             text,
             intents,
             current_language,
-            use_spacy=language is not None,
+            use_spacy=True,
         )
-        if confidentiality_found and intent_found:
+        if intent_found and (confidentiality_found or intent_found):
             return {
                 "decision": "BLOCK",
                 "category": "INTERNAL",
