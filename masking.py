@@ -873,6 +873,13 @@ def detect_regex(text: str, patterns):
                 if entity_type in CONTEXT_VALIDATORS:
                     if not CONTEXT_VALIDATORS[entity_type](text, match.start(), match.end()):
                         continue
+                country = rule.country
+                if entity_type == "PHONE" and country is None:
+                    try:
+                        number = phonenumbers.parse(value, None)
+                        country = phonenumbers.region_code_for_number(number)
+                    except phonenumbers.NumberParseException:
+                        pass
                 entity = PIIEntity(
                     entity_type=entity_type,
                     value=value,
@@ -880,7 +887,7 @@ def detect_regex(text: str, patterns):
                     end=match.end(),
                     source="REGEX",
                 validation_status=validation_status,
-                country=rule.country)
+                country=country)
                 entities.append(entity)
     return entities
 @lru_cache(maxsize=1)
