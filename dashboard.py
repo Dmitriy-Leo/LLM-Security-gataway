@@ -193,6 +193,20 @@ def send_chat_request(connection_id, text, file=None):
 
         return response.json()
 
+
+def show_masking_preview(masked_text, masked_count):
+    if masked_text is None:
+        return
+
+    with st.expander(
+        f"Результат маскирования — замен: {masked_count}",
+        expanded=masked_count > 0
+    ):
+        st.caption("Текст запроса, отправленного в LLM")
+
+        st.text(masked_text)
+
+
 def show_chat():
     if "messages" not in st.session_state:
         st.session_state["messages"] = []
@@ -217,7 +231,10 @@ def show_chat():
 
                     else:
                         st.write(message["content"])
-
+                    show_masking_preview(
+                        message.get("masked_text"),
+                        message.get("masked_count", 0)
+                    )
                     if message.get("latency_ms") is not None:
                         st.caption(
                             f"Задержка: {message['latency_ms']:.1f} мс"
@@ -291,8 +308,10 @@ def show_chat():
 
         kind = "error"
         latency = None
-
+        masked_text = None
+        masked_count = 0
         with chat_history:
+
             with st.chat_message("user"):
                 st.write(display_text)
 
@@ -307,7 +326,8 @@ def show_chat():
 
                     answer = result["answer"]
                     latency = float(result["latency_ms"])
-
+                    masked_text = result.get("masked_text")
+                    masked_count = result.get("masked_count", 0)
                     if (
                         not isinstance(answer, str)
                         or type(result["blocked"]) is not bool
@@ -322,23 +342,43 @@ def show_chat():
                         kind = "success"
                         st.write(answer)
 
+                    show_masking_preview(masked_text, masked_count)
                     st.caption(f"Задержка: {latency:.1f} мс")
 
                 except httpx.TimeoutException:
                     answer = "Сервер не ответил вовремя."
                     st.error(answer)
 
+
                 except httpx.HTTPStatusError as error:
+
                     code = error.response.status_code
 
                     if code == 401:
+
                         answer = "Сессия недействительна. Войдите в аккаунт повторно."
 
+
                     elif code == 404:
+
                         answer = "Выбранное подключение недоступно."
 
+
                     else:
+
                         answer = f"Шлюз вернул ошибку HTTP {code}."
+
+                        try:
+
+                            detail = error.response.json().get("detail")
+
+                            if code == 502 and isinstance(detail, str):
+                                answer += f"\n\n{detail}"
+
+
+                        except (ValueError, AttributeError):
+
+                            pass
 
                     st.error(answer)
 
@@ -354,7 +394,9 @@ def show_chat():
             "role": "assistant",
             "content": answer,
             "kind": kind,
-            "latency_ms": latency if kind != "error" else None
+            "latency_ms": latency if kind != "error" else None,
+            "masked_text": masked_text,
+            "masked_count": masked_count
         })
 
 def show_metrics(stats):
@@ -802,14 +844,13 @@ def show_security_rules():
         if rule.parameters.get("type") != "masking_regex":
             rules.append(rule)
 
-    demo_mode = DB_PATH.name == "gateway_demo.db"
+    can_edit = current_user["role"] == "admin"
 
     if not rules:
         st.info("Правила безопасности отсутствуют")
         return
 
-    if not demo_mode:
-        st.info("Правила доступны только для просмотра")
+    can_edit = current_user["role"] == "admin"
 
     for rule in rules:
         with st.container(border=True):
@@ -835,7 +876,7 @@ def show_security_rules():
                     icon=button_icon,
                     width=140,
                     key=f"security_rule_{rule.id}",
-                    disabled=not demo_mode,
+                    disabled=not can_edit,
                     help="Нажмите, чтобы изменить состояние правила"
                 ):
                     try:
@@ -853,16 +894,16 @@ def show_security_rules():
 
 def show_masking_settings():
     st.subheader("Маскирование ПДн")
-    st.caption("Настройки сохраняются в БД. Их применение сервером пока не подключено.")
+    st.caption("Настройки категорий маскирования загружаются сервером при обработке запросов.")
 
     settings = get_masking_settings()
-    demo_mode = DB_PATH.name == "gateway_demo.db"
+    can_edit = current_user["role"] == "admin"
 
     if not settings:
         st.info("Настройки маскирования отсутствуют")
         return
 
-    if not demo_mode:
+    if not can_edit:
         st.info("Настройки доступны только для просмотра")
 
     categories = {}
@@ -925,7 +966,7 @@ def show_masking_settings():
                     type="primary",
                     width=140,
                     key=f"enable_category_{category}",
-                    disabled=not demo_mode or enabled_count == total
+                    disabled=not can_edit or enabled_count == total
                 ):
                     try:
                         if update_masking_category(category, True):
@@ -942,7 +983,7 @@ def show_masking_settings():
                     type="secondary",
                     width=140,
                     key=f"disable_category_{category}",
-                    disabled=not demo_mode or enabled_count == 0
+                    disabled=not can_edit or enabled_count == 0
                 ):
                     try:
                         if update_masking_category(category, False):
@@ -984,7 +1025,7 @@ def show_masking_settings():
                         icon=button_icon,
                         width=140,
                         key=f"masking_setting_{setting.id}",
-                        disabled=not demo_mode
+                        disabled=not can_edit
                     ):
                         try:
                             if update_masking_setting(
@@ -1003,7 +1044,7 @@ def show_model_settings():
     st.subheader("Языковые модели")
 
     models = get_models(enabled=None)
-    demo_mode = DB_PATH.name == "gateway_demo.db"
+    can_edit = current_user["role"] == "admin"
 
     total_models = len(models)
     enabled_models = 0
@@ -1026,7 +1067,7 @@ def show_model_settings():
         st.info("Языковые модели отсутствуют")
         return
 
-    if not demo_mode:
+    if not can_edit:
         st.info("Настройки доступны только для просмотра")
 
     for model in models:
@@ -1061,7 +1102,7 @@ def show_model_settings():
                     icon=button_icon,
                     width=140,
                     key=f"model_status_{model.id}",
-                    disabled=not demo_mode
+                    disabled=not can_edit
                 ):
                     try:
                         if update_model_status(
