@@ -691,15 +691,21 @@ def check_sensitive_request_context(text, language=None):
             text,
             CONFIDENTIALITY_MARKERS[current_language],
             current_language,
-            use_spacy=True,
+            use_spacy=True
         )
         intent_found = contains_any_marker(
             text,
             intents,
             current_language,
-            use_spacy=True,
+            use_spacy=True
         )
-        if intent_found and (confidentiality_found or intent_found):
+        commercial_found = contains_any_marker(
+            text,
+            COMMERCIAL_CONTENT_MARKERS[current_language],
+            current_language,
+            use_spacy=True
+        )
+        if intent_found and (confidentiality_found or commercial_found):
             return {
                 "decision": "BLOCK",
                 "category": "INTERNAL",
